@@ -44,7 +44,7 @@ export interface Scene {
 }
 
 const W = 1920, H = 1080, INK = '#08090d', TAU = Math.PI * 2;
-/** Where the openings cut: on the booms in lap-trailer.aac. The last one is the black before the drop. */
+/** Where the openings cut: on the beats of the song. The last one is the black before the drop. */
 const CUTS = [3.15, 6.92, 8.81, 11.88, 13.56, 15.46, 16.23, 17.27, 18.77, 19.4];
 const ON = [0, 0.34, 0.65, 0.96, 1.28], BIG = 1.59, SMALL = 1.9;
 const jak = { font: 'Plus Jakarta Sans', ls: -0.02 }, mono = { font: 'IBM Plex Mono', ls: -0.02 }, mid = { align: 'center' as const };

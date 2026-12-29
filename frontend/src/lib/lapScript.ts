@@ -8,7 +8,7 @@ export const LOOKS = ['phone', 'trailer', 'days', 'news', 'arcade', 'wild', 'cou
 // a still from each opening
 export const POSTER = { phone: 14.4, trailer: 10, days: 17, news: 14.6, arcade: 13, wild: 10.2, court: 10.2, launch: 7.8, desktop: 14, quiz: 13 };
 export type LapLook = (typeof LOOKS)[number];
-/** One song, three mixes: message pings, nine booms, or ticks that speed up. The newer looks cut to one of those. */
+/** One song, three mixes: message pings, ticks that speed up, or nothing added before the drop. */
 export const soundOf = (look: LapLook) => (look === 'phone' ? 'phone' : look === 'days' || look === 'arcade' || look === 'desktop' ? 'days' : 'trailer');
 type Line = [number, number][];
 export type Moment =
