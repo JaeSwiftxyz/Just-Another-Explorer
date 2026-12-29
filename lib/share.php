@@ -178,6 +178,8 @@ function og_meta_tags(array $route, array $server): string
     $kind = in_array($type, ['tx', 'address', 'token', 'validator', 'block'], true) ? $type : 'home';
     $path = seo_path((string) ($server['REQUEST_URI'] ?? '/'));
     $key = seo_key(['type' => $type], $path);
+    $film = seo_film($path);
+    $clip = $film === null ? null : clip_links(...array_slice(explode('/', $path), 2, 2));
     $guide = $type === 'learn' ? learn_articles()[$id] ?? null : null;
     $end = ' | ' . SEO_NAME;
     if ($kind !== 'home') {
@@ -193,6 +195,8 @@ function og_meta_tags(array $route, array $server): string
         }
     } elseif ($guide !== null) {
         [$title, $desc] = [$guide['title'] . $end, $guide['summary'] . ' A short guide in plain English.'];
+    } elseif ($film !== null) {
+        [$title, $desc] = [$film[0] . $end, $film[1]];
     } elseif (isset(SEO_EXTRAS[$type])) {
         [$title, $desc] = [SEO_EXTRAS[$type][0] . $end, SEO_EXTRAS[$type][1]];
     } else {
@@ -205,6 +209,7 @@ function og_meta_tags(array $route, array $server): string
     // guides and tools have a card each, drawn from their title
     $own = $guide !== null ? $path : ($key === '/' ? null : $key);
     $image = $origin . '/explorer/og/' . ($kind !== 'home' ? $kind . '/' . rawurlencode($id) : ($own !== null ? 'page/' . str_replace('/', '.', substr($own, 1)) : 'home')) . '.png';
+    [$video, $image, $width, $height] = $clip === null ? [null, $image, 1200, 630] : [...$clip, 1280, 720];
     $e = fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     return '<title>' . $e($title) . '</title>' . "\n"
         . '<meta name="description" content="' . $e($desc) . '">' . "\n"
@@ -212,15 +217,20 @@ function og_meta_tags(array $route, array $server): string
         . '<link rel="canonical" href="' . $e(SEO_SITE . $path) . '">' . "\n"
         . (seo_listed($route, $path) ? '' : '<meta name="robots" content="noindex">' . "\n")
         . '<meta property="og:site_name" content="Just Another Explorer">' . "\n"
-        . '<meta property="og:type" content="website">' . "\n"
         . '<meta property="og:title" content="' . $e($title) . '">' . "\n"
         . '<meta property="og:description" content="' . $e($desc) . '">' . "\n"
         . '<meta property="og:url" content="' . $e(SEO_SITE . $path) . '">' . "\n"
         . '<meta property="og:image" content="' . $e($image) . '">' . "\n"
-        . '<meta property="og:image:width" content="1200">' . "\n"
-        . '<meta property="og:image:height" content="630">' . "\n"
+        . '<meta property="og:image:width" content="' . $width . '">' . "\n"
+        . '<meta property="og:image:height" content="' . $height . '">' . "\n"
         . '<meta name="twitter:card" content="summary_large_image">' . "\n"
         . '<meta name="twitter:title" content="' . $e($title) . '">' . "\n"
         . '<meta name="twitter:description" content="' . $e($desc) . '">' . "\n"
-        . '<meta name="twitter:image" content="' . $e($image) . '">' . "\n";
+        . '<meta name="twitter:image" content="' . $e($image) . '">' . "\n"
+        // Discord goes by whichever of twitter:card and og:type comes last, and only og:type can say video
+        . '<meta property="og:type" content="' . ($video === null ? 'website' : 'video.other') . '">' . "\n"
+        . ($video === null ? '' : '<meta property="og:video" content="' . $e($video) . '">' . "\n"
+            . '<meta property="og:video:type" content="video/mp4">' . "\n"
+            . '<meta property="og:video:width" content="1280">' . "\n"
+            . '<meta property="og:video:height" content="720">' . "\n");
 }

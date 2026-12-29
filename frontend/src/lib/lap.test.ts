@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LapFacts } from './api';
-import { lapScript } from './lapScript';
+import { FILMS } from './films';
+import { createFilm, LAP_SECONDS } from './lapFilm';
+import { lapScript, LOOKS, POSTER } from './lapScript';
 import { aacPackets, mp4 } from './mp4';
 
 const quiet: LapFacts = {
@@ -79,6 +81,36 @@ describe('wallet films', () => {
   });
   it('says when a history was too long to read in full', () => {
     expect(words(lapScript({ ...quiet, tx_count: 20000, complete: false }, 'hype', 'x', 'wallet', 'trailer'))).toMatch(/20,000\+.*"DAYS ACTIVE","4\+"/);
+  });
+});
+
+describe('every named film', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('is one style and one side, and none is missing', () => {
+    expect(FILMS.map((f) => `${f.look} ${f.mode}`).sort()).toEqual(LOOKS.flatMap((l) => [`${l} hype`, `${l} roast`]).sort());
+    expect(new Set(FILMS.map((f) => f.name)).size).toBe(FILMS.length);
+  });
+  it('draws from start to end, for a busy wallet and a quiet one', () => {
+    const said = new Set<string>();
+    const make = () => {
+      const canvas = { width: 1920, height: 1080, getContext: () => ctx };
+      const own: Record<string, unknown> = {
+        canvas, measureText: (s: string) => ({ width: s.length * 60 }), createLinearGradient: () => ({ addColorStop: () => {} }), createRadialGradient: () => ({ addColorStop: () => {} }),
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), fillText: (s: string) => said.add(s),
+      };
+      const ctx: unknown = new Proxy(own, { get: (o, k: string) => (k in o ? o[k] : () => {}), set: (o, k: string, v) => ((o[k] = v), true) });
+      return canvas;
+    };
+    vi.stubGlobal('document', { createElement: make });
+    for (const { look, mode } of FILMS) {
+      for (const facts of [busy, quiet, { ...busy, perps: null, worst: null, early: null, complete: false }]) {
+        const script = lapScript(facts, mode, 'abc', 'wallet', look)!;
+        const film = createFilm();
+        for (let t = 0; t < LAP_SECONDS; t += 0.25) film(make().getContext() as CanvasRenderingContext2D, script, t, 1);
+      }
+      expect(POSTER[look]).toBeLessThan(20);
+    }
+    expect([...said].filter((s) => /undefined|NaN|Infinity|\[object/.test(s))).toEqual([]);
   });
 });
 

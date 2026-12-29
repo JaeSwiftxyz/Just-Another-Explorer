@@ -1,3 +1,4 @@
+import { lapScenes, type Scene } from './lapScenes.ts';
 import type { LapScript, Moment } from './lapScript';
 
 /** Draws the Victory Lap and Walk of Shame films: one 1920x1080 frame for any moment, needing only a canvas and the fonts. */
@@ -20,8 +21,8 @@ interface SayOptions {
   from?: number;
 }
 
-/** Each film keeps its own scratch canvases, so a preview and an export can run side by side. */
-export function createFilm(): Film {
+/** Each film keeps its own scratch canvases, so a preview and an export can run side by side. The server makes small copies: scratch work at their size, and no emoji, because it has no font for them. */
+export function createFilm(scale = 1, emojis = true): Film {
   const W = 1920, H = 1080, INK = '#08090d', TAU = Math.PI * 2;
   const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x)), p = (t: number, from: number, len: number) => clamp((t - from) / len), mix = (a: number, b: number, k: number) => a + (b - a) * k;
   const out = (k: number) => (k >= 1 ? 1 : 1 - 2 ** (-10 * k)), inn = (k: number) => k ** 3, io = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2), back = (k: number) => 1 + 3.2 * (k - 1) ** 3 + 2.2 * (k - 1) ** 2;
@@ -43,7 +44,7 @@ export function createFilm(): Film {
   const wide = (s: string, size = 100) => { face(size); return c.measureText(s).width + size * 0.035; };
   const fit = (s: string, w = 1760, max = 430) => Math.min(max, (w / wide(s)) * 100);
   function say(s: string, x: number, y: number, size: number, color: string, o: SayOptions = {}) { // y is the middle of the capitals
-    c.save(); face(size, o.font, o.ls); c.fillStyle = color; c.textAlign = o.align ?? 'left'; c.textBaseline = 'alphabetic'; c.globalAlpha *= o.a ?? 1; c.translate(x, y); if (o.rot) c.rotate(o.rot); if (o.sx || o.s) c.scale(o.sx ?? o.s ?? 1, o.s ?? 1);
+    if (!emojis) s = s.replace(' ❤️', ''); c.save(); face(size, o.font, o.ls); c.fillStyle = color; c.textAlign = o.align ?? 'left'; c.textBaseline = 'alphabetic'; c.globalAlpha *= o.a ?? 1; c.translate(x, y); if (o.rot) c.rotate(o.rot); if (o.sx || o.s) c.scale(o.sx ?? o.s ?? 1, o.s ?? 1);
     if (o.line) { c.strokeStyle = color; c.lineWidth = o.line; c.strokeText(s, 0, size * 0.35); } else c.fillText(s, 0, size * 0.35); c.restore();
   }
   // lands big to small on a hit
@@ -65,6 +66,12 @@ export function createFilm(): Film {
   function days(t: number, D: LapScript, lit: (i: number) => number, dim: number, hot = -1) {
     const max = Math.sqrt(Math.max(...D.days));
     Array.from({ length: CELLS }, (_, i) => D.days[i] ?? 0).forEach((n, i) => { const [x, y] = cell(i), k = back(p(t, lit(i), 0.22)); if (t < lit(i)) { box(x, y, 58, 58, 13, `rgba(255,255,255,${0.03 * dim})`); return; } const s = 58 * clamp(k, 0, 1.2), v = n ? 0.2 + 0.8 * Math.min(1, (Math.sqrt(n) / max) * 1.8) : 0, q = x + 29 - s / 2, r = y + 29 - s / 2; box(q + 3, r + 4, s, s, 13, `rgba(0,0,0,${0.4 * dim})`); box(q, r, s, s, 13, n || i === hot ? rgba(D.accent, (i === hot ? 1 : v) * dim) : `rgba(255,255,255,${0.05 * dim})`); });
+  }
+
+  function history(k: number, D: LapScript) { // the days filling in; a young wallet's few days are drawn big enough to see
+    const n = D.days.length; if (n >= 200) return days(k, D, (i) => (i / CELLS) * 0.9, 0.9);
+    const cols = Math.ceil(Math.sqrt(n * 2)), rows = Math.ceil(n / cols), z = Math.min(1760 / cols, 800 / rows, 300), max = Math.sqrt(Math.max(...D.days));
+    D.days.forEach((v, i) => { const s = z * 0.86 * back(clamp((k - (i / n) * 0.75) * 6)); if (s > 0) box(960 + ((i % cols) - (cols - 1) / 2) * z - s / 2, 500 + (Math.floor(i / cols) - (rows - 1) / 2) * z - s / 2, s, s, s * 0.2, v ? rgba(D.accent, 0.3 + 0.65 * (Math.sqrt(v) / max)) : 'rgba(255,255,255,.07)'); });
   }
 
   /* ── before the drop ── */
@@ -134,7 +141,7 @@ export function createFilm(): Film {
     else if (M.kind === 'stack') { const n = M.items.length; M.items.forEach(([coin, side, usd], i) => { const q = out(clamp((k - 0.9 * (i / n) ** 0.7) * 7)); if (q <= 0) return; c.save(); c.translate(208 + (i % 5) * 376, 95 + Math.floor(i / 5) * 131 - k * 60); c.scale(mix(2.2, 1, q), mix(2.2, 1, q)); c.rotate((rnd(i) - 0.5) * 0.05 + (1 - q) * 0.3); raised(-180, -57, 360, 114, 20, q < 0.6 ? D.accent : '#1a1d25', 5); say(`${coin} ${side}`, -154, -24, 28, '#8a8f98', { ls: 0 }); say(usd, -154, 22, 48, D.accent); c.restore(); }); }
     else if (M.kind === 'streak') { const n = M.vals.length, w = 1800 / n, max = Math.sqrt(Math.max(...M.vals, 0.01)); M.vals.forEach((v, i) => { const q = back(clamp((k * 1.15 - i / n) * 6)), h = (240 + 560 * (Math.sqrt(v) / max)) * q; if (q <= 0) return; raised(60 + i * w, 1080 - h, w * 0.87, h + 80, 16, D.accent, 6); say(M.letter, 60 + i * w + w * 0.435, 1140 - h, Math.min(62, w * 0.57), INK, { align: 'center' }); }); }
     else if (M.steps) steps(M.steps, k, D.accent, 0.6);
-    else days(k, D, (i) => (i / CELLS) * 0.9, 0.9);
+    else history(k, D);
   }
   // how a story opens, on the first two beats, and the line it ends on
   const setup = (M: Moment): [string, string][] => M.kind === 'flip' ? [[M.a, M.as], [M.b, M.bs]] : M.kind === 'streak' ? [[M.letter === 'W' ? 'WIN.' : 'LOSS.', ''], ['AGAIN.', '']] : M.kind === 'stack' ? [[`${M.word}.`, ''], [M.count > 1 ? 'AGAIN.' : 'ONCE.', '']] : [[M.word, ''], [M.small, '']];
@@ -155,7 +162,7 @@ export function createFilm(): Film {
   function emoji(s: string) { // drawn once and reused: emoji are slow to draw as text
     let e = stamps.get(s); if (e) return e; e = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }); const g = e.getContext('2d')!; g.font = '200px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(s, 128, 138); stamps.set(s, e); return e;
   }
-  const reactions = (t: number, at: number, D: LapScript) => burst(t, at, 34, (i) => { const z = (90 + rnd(i, 14) * 130) * 1.28; c.drawImage(emoji(cheer(D)[i % 5]), -z / 2, -z / 2, z, z); });
+  const reactions = (t: number, at: number, D: LapScript) => emojis && burst(t, at, 34, (i) => { const z = (90 + rnd(i, 14) * 130) * 1.28; c.drawImage(emoji(cheer(D)[i % 5]), -z / 2, -z / 2, z, z); });
   function bezel() { c.strokeStyle = '#2a2e37'; c.lineWidth = 70; c.beginPath(); c.roundRect(-12, -12, W + 24, H + 24, 130); c.stroke(); c.strokeStyle = '#000'; c.lineWidth = 26; c.beginPath(); c.roundRect(24, 24, W - 48, H - 48, 100); c.stroke(); box(54, 430, 46, 220, 23, '#000'); }
   function bigNote(from: string, body: string, t: number, at: number, y: number, tilt: number, D: LapScript) {
     if (t < at) return; const k = out(p(t, at, 0.26)); c.save(); c.translate(960, y); c.rotate(tilt * (3 - 2 * k)); c.scale(mix(1.9, 1, k), mix(1.9, 1, k)); box(-808, -188, 1640, 400, 96, 'rgba(0,0,0,.45)'); box(-820, -200, 1640, 400, 96, '#232833'); box(-760, -125, 250, 250, 68, D.accent); say('W', -635, 4, 160, INK, { ...jak, align: 'center' }); say(from, -460, -92, jakFit(from, 1200, 72), '#aeb5c2', jak); say(body, -460, 52, fit(body, 1200, 210), '#fff'); c.restore();
@@ -230,7 +237,7 @@ export function createFilm(): Film {
     say('TOTAL', 50, 768, 52, ink); say(R.total, PW - 50, 768, 62, ink, { align: 'right' }); for (let i = 0, x = 130; x < 660; i++) { const w = 3 + Math.floor(rnd(i, 8) * 9); if (i % 2 === 0) { c.fillStyle = '#d3cdbf'; c.fillRect(x, 850, w, 74); } x += w + 2; } say('justanotherexplorer.com', PW / 2, 956, 30, ink, { ...mono, align: 'center' }); c = was; sheetFor = D; return sheet;
   }
   function receipt(t: number, D: LapScript) {
-    if (t < PRINT) { const w = ['CHECK', 'THE', 'RECEIPTS.'], i = Math.min(2, beat(t - CHECK)), at = CHECK + ON[i], ink = ['#fff', INK, D.accent][i]; beams(t, D.accent, i === 1); if (D.look === 'days') mosaic(w[i], t, at, 0, ink); else slam(w[i], t, at, 960, 540, fit(w[i], 1640, 620), ink, { align: 'center', from: 1.6 }); if (D.look === 'phone') bezel(); if (D.look === 'trailer') bars(); return; }
+    if (t < PRINT) { const S = extra(D), w = S?.check(D.mode === 'hype') ?? ['CHECK', 'THE', 'RECEIPTS.'], i = Math.min(2, beat(t - CHECK)), at = CHECK + ON[i], ink = ['#fff', INK, D.accent][i]; if (S && i !== 1) { S.back(t, D); veil(0.6); } else beams(t, D.accent, i === 1); if (D.look === 'days') mosaic(w[i], t, at, 0, ink); else slam(w[i], t, at, 960, 540, fit(w[i], 1640, 620), ink, { align: 'center', from: 1.6 }); if (D.look === 'phone') bezel(); if (D.look === 'trailer') bars(); S?.over?.(t, D); return; }
     const torn = Math.max(0, t - TEAR), P = paper(D), LINES = 20, n = p(t, PRINT, 0.92) * LINES, line = Math.min(LINES, Math.floor(n) + out(clamp((n % 1) * 1.7))), fed = 0.1 + (0.9 * line) / LINES, z = mix(1.75, 0.95, io(p(t, PRINT + 0.28, 0.62)));
     if (!torn) { c.fillStyle = '#050607'; c.fillRect(0, 0, W, H); const g = c.createRadialGradient(960, 300, 0, 960, 300, 900); g.addColorStop(0, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
     c.save(); c.translate(960, 80); c.scale(z, z); c.translate(-960, -80 + mix(110, 0, io(p(t, PRINT + 0.28, 0.62)))); const shiver = t < PRINT + 0.92 ? Math.sin(t * 260) * 2.2 : 0, up = inn(p(t, TEAR, 0.42)), fall = inn(p(t, TEAR, 0.3));
@@ -242,7 +249,7 @@ export function createFilm(): Film {
 
   /* ── JUST ANOTHER ... ── */
   function reel(t: number, D: LapScript) {
-    if (D.look === 'days') { city(t, D, t < LAND ? 9 : 3); veil(0.66); } else beams(t, D.accent);
+    const S = extra(D); if (D.look === 'days') { city(t, D, t < LAND ? 9 : 3); veil(0.66); } else if (S) { S.back(t, D); veil(0.72); } else beams(t, D.accent);
     if (D.look === 'trailer') for (let i = -1; i < 9; i++) { const y = i * 140 + ((t < LAND ? t * 900 : LAND * 900 + (t - LAND) * 60) % 140); for (const x of [14, 1866]) box(x, y, 40, 78, 10, 'rgba(255,255,255,.2)'); } const words = D.reel, last = words.length - 1, at = reelAt(t), stop = t >= LAND, k = out(p(t, LAND, 0.3)), end = out(p(t, LAND + 0.4, 0.4)), Z = 236, STEP = 330, open = out(p(t, TEAR, 0.25));
     slam('JUST ANOTHER', t, TEAR, 80, mix(196, 176, k), fit('JUST ANOTHER', mix(1500, 1240, k), 260), '#fff', { from: 1.35 });
     c.save(); c.beginPath(); c.roundRect(80, 350, 1760, 470 * mix(open, 1, k), 56); if (!stop) { c.fillStyle = '#0d0f14'; c.fill(); } c.clip();
@@ -251,18 +258,26 @@ export function createFilm(): Film {
     c.restore();
     if (!stop && D.look === 'phone') { box(80, 470, 1760, 230, 46, 'rgba(255,255,255,.08)'); return; }
     if (!stop) { c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 4; c.beginPath(); c.roundRect(80, 350, 1760, 470 * open, 56); c.stroke(); c.fillStyle = D.accent; for (const [x, d] of [[62, 1], [1858, -1]]) { c.beginPath(); c.moveTo(x - d * 34, 545); c.lineTo(x + d * 34, 585); c.lineTo(x - d * 34, 625); c.fill(); } return; }
-    if (D.look === 'phone') reactions(t, LAND, D); else sparks(t, LAND, D.accent, 90); const w = words[last] + '.', z = fit(w, 1650, 460), e = Math.exp(-(t - LAND) * 6); for (let n = 4; n > 0; n--) if (e > 0.02) say(w, 80, 560 + n * 90 * e * (n % 2 ? 1 : -1), z, D.accent, { a: 0.15 }); slam(w, t, LAND, 80, 560, z, D.accent, { from: 1.3 });
+    if (D.look === 'phone' && emojis) reactions(t, LAND, D); else sparks(t, LAND, D.accent, 90); const w = words[last] + '.', z = fit(w, 1650, 460), e = Math.exp(-(t - LAND) * 6); for (let n = 4; n > 0; n--) if (e > 0.02) say(w, 80, 560 + n * 90 * e * (n % 2 ? 1 : -1), z, D.accent, { a: 0.15 }); slam(w, t, LAND, 80, 560, z, D.accent, { from: 1.3 });
     c.save(); c.globalAlpha = end; c.translate((1 - end) * -160, 0); box(80, 868, 112, 112, 28, '#10b981'); say('J', 136, 922, 84, '#04231a', { font: 'Plus Jakarta Sans', align: 'center', ls: 0 }); say('justanotherexplorer.com', 222, 924, 78, '#fff'); c.restore(); c.save(); c.globalAlpha = end; const es = fit(D.name, 420, 52), nw = wide(D.name, es) + 60; box(1840 - nw, 880, nw, 88, 44, D.accent); say(D.name, 1870 - nw, 924, es, INK); c.restore();
   }
 
-  const LOOK = { phone: [phoneOpening, phoneMain], trailer: [trailerOpening, trailerMain], days: [daysOpening, daysMain] } as const;
+  const more = lapScenes({
+    get c() { return c; }, into: (g, draw) => { const was = c; c = g; draw(); c = was; },
+    say, slam, rise, box, wide, fit, jakFit, beams, veil, history, picture, setup, claim, sparks, burst, punchline,
+  });
+  const extra = (D: LapScript): Scene | undefined => (more as Partial<Record<LapScript['look'], Scene>>)[D.look];
+  const LOOK = {
+    phone: { opening: phoneOpening, main: phoneMain }, trailer: { opening: trailerOpening, main: trailerMain }, days: { opening: daysOpening, main: daysMain }, ...more,
+  };
   function scene(t: number, D: LapScript) {
-    const [opening, main] = LOOK[D.look], bar = Math.floor((t - DROP) / 2.5);
+    const { opening, main } = LOOK[D.look], bar = Math.floor((t - DROP) / 2.5);
     if (t < DROP) opening(t, D);
     else if (t < CHECK) main(t, bar, BARS[bar], D);
     else { if (t >= TEAR) reel(t, D); if (t < TEAR + 0.44) receipt(t, D); }
   }
-  const spare = [0, 1, 2].map(() => Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { alpha: false })!);
+  const spare = [0, 1, 2].map(() => Object.assign(document.createElement('canvas'), { width: W * scale, height: H * scale }).getContext('2d', { alpha: false })!);
+  spare.forEach((s) => s.scale(scale, scale));
   const SHUTTER = 1 / 120;
   // each frame is a few moments averaged, which is real motion blur
   return (ctx, D, time, blur = 3) => {
@@ -272,10 +287,10 @@ export function createFilm(): Film {
     for (let n = 0; n < blur; n++) {
       const t = clamp(time + (n / blur) * SHUTTER, 0, LAP_SECONDS - 1e-4); if (n && CUTS.some((h) => h > time && h <= t)) continue; // a cut never smears into the next shot
       c = a; c.globalAlpha = 1; let x = 0, y = 0, r = 0, punch = 0; HITS.forEach(([h, s], i) => { const q = t - h; if (q < 0 || q > 0.6) return; const k = Math.exp(-q * 13); x += s * k * Math.cos(q * 92 + i * 1.9); y += s * k * 0.8 * Math.sin(q * 81 + i * 2.7 + 1); r += s * 0.0003 * k * Math.cos(q * 60 + i); punch += s * 0.0016 * Math.exp(-q * 9); });
-      c.fillStyle = INK; c.fillRect(0, 0, W, H); c.save(); c.translate(960 + x, 540 + y); c.rotate(r); c.scale(1.012 + punch, 1.012 + punch); c.translate(-960, -540); scene(t, D); c.restore(); b.globalAlpha = 1 / (n + 1); b.drawImage(a.canvas, 0, 0);
+      c.fillStyle = INK; c.fillRect(0, 0, W, H); c.save(); c.translate(960 + x, 540 + y); c.rotate(r); c.scale(1.012 + punch, 1.012 + punch); c.translate(-960, -540); scene(t, D); c.restore(); b.globalAlpha = 1 / (n + 1); b.drawImage(a.canvas, 0, 0, W, H);
     }
     b.globalAlpha = 1; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    if (split > 0.6) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ([['#ff0000', split], ['#00ff00', 0], ['#0000ff', -split]] as const).forEach(([col, dx]) => { d.globalCompositeOperation = 'source-over'; d.drawImage(b.canvas, dx, 0); d.globalCompositeOperation = 'multiply'; d.fillStyle = col; d.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(d.canvas, 0, 0); }); ctx.globalCompositeOperation = 'source-over'; } else ctx.drawImage(b.canvas, 0, 0);
+    if (split > 0.6) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ([['#ff0000', split], ['#00ff00', 0], ['#0000ff', -split]] as const).forEach(([col, dx]) => { d.globalCompositeOperation = 'source-over'; d.drawImage(b.canvas, dx, 0, W, H); d.globalCompositeOperation = 'multiply'; d.fillStyle = col; d.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(d.canvas, 0, 0, W, H); }); ctx.globalCompositeOperation = 'source-over'; } else ctx.drawImage(b.canvas, 0, 0, W, H);
     const v = ctx.createRadialGradient(960, 500, 620, 960, 540, 1240); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.34)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); ctx.restore();
   };
 }

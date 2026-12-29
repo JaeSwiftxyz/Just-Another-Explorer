@@ -88,6 +88,17 @@
    ["Why is the token price different from the share price?", "Tokens trade all day, every day, and the stock market does not. While the market is shut, people guess where the price will open, so the two can drift apart."]
   ]
  },
+ "/video": {
+  "title": "Turn a Solana Wallet Into a Video | Just Another Explorer",
+  "description": "Paste a Solana wallet and watch its best or worst moments as a 35 second video, cut to music. Ten good styles and ten bad ones, made from its real history, free to download.",
+  "heading": "Just Another Wallet Video",
+  "about": [
+   ["Is what happens in the video real?", "The numbers are. They come from the wallet’s public history: its transactions, coin trades and Jupiter Perps trades. The messages from Mama, the group chat and everyone else are jokes."],
+   ["Can I download it?", "Yes. Your own browser makes the video file, so use an up-to-date Chrome, Edge or Safari and keep the tab open until it is done."],
+   ["Does it play in Discord?", "Yes. Press Copy link under a video and paste it into a chat, and it plays right there. That copy is smaller and has no emoji."],
+   ["Why won’t my wallet make one?", "It needs at least 10 transactions on two different days. For a very busy wallet, the video covers its newest 20,000 transactions."]
+  ]
+ },
  "/card": {
   "title": "Turn a Solana Wallet Into a Trading Card | Just Another Explorer",
   "description": "Just Another Trading Card: six real numbers from any Solana wallet and an animal that matches how it behaves. Download it, or play it against another wallet.",

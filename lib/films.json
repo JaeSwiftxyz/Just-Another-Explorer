@@ -1,0 +1,22 @@
+{
+  "busy-winning": { "mode": "hype", "look": "phone", "name": "Busy Winning", "line": "It’s 3am, the phone won’t stop, and Mama can wait." },
+  "five-stars": { "mode": "hype", "look": "trailer", "name": "Five Stars", "line": "The movie trailer. The group chat loved it." },
+  "not-even-close": { "mode": "hype", "look": "days", "name": "Not Even Close", "line": "Most people stop. Every day of the one that didn’t." },
+  "local-hero": { "mode": "hype", "look": "news", "name": "Local Hero", "line": "Breaking news. Mama gives an interview." },
+  "high-score": { "mode": "hype", "look": "arcade", "name": "High Score", "line": "An old arcade game, and the boss is the market." },
+  "king-of-the-jungle": { "mode": "hype", "look": "wild", "name": "King Of The Jungle", "line": "A nature documentary. The wallet is hungry." },
+  "not-guilty": { "mode": "hype", "look": "court", "name": "Not Guilty", "line": "On trial for winning. Mama takes the stand." },
+  "to-the-moon": { "mode": "hype", "look": "launch", "name": "To The Moon", "line": "Countdown, lift-off, flag on the moon." },
+  "too-many-wins": { "mode": "hype", "look": "desktop", "name": "Too Many Wins", "line": "An old computer that cannot keep up." },
+  "final-answer": { "mode": "hype", "look": "quiz", "name": "Final Answer", "line": "The big TV quiz, with a call to Mama." },
+  "not-now-mama": { "mode": "roast", "look": "phone", "name": "Not Now Mama", "line": "It’s 3am, it’s all going wrong, and Mama is calling." },
+  "one-star": { "mode": "roast", "look": "trailer", "name": "One Star", "line": "The movie trailer. Mama left a review." },
+  "somebody-stop-it": { "mode": "roast", "look": "days", "name": "Somebody Stop It", "line": "Just one more, every single day." },
+  "bad-news": { "mode": "roast", "look": "news", "name": "Bad News", "line": "Breaking news. Nobody wants to be interviewed." },
+  "game-over": { "mode": "roast", "look": "arcade", "name": "Game Over", "line": "An old arcade game, and the market hits back." },
+  "eaten-alive": { "mode": "roast", "look": "wild", "name": "Eaten Alive", "line": "A nature documentary. Something is behind the wallet." },
+  "guilty-as-charged": { "mode": "roast", "look": "court", "name": "Guilty As Charged", "line": "Mama takes the stand. It does not help." },
+  "we-have-a-problem": { "mode": "roast", "look": "launch", "name": "We Have A Problem", "line": "Countdown, lift-off, and then the ground." },
+  "not-responding": { "mode": "roast", "look": "desktop", "name": "Not Responding", "line": "An old computer that has seen enough." },
+  "wrong-answer": { "mode": "roast", "look": "quiz", "name": "Wrong Answer", "line": "The big TV quiz, going down the ladder." }
+}

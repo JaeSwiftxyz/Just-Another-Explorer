@@ -2051,6 +2051,28 @@ a.compare-name:hover { text-decoration: underline; }
 .lap-actions .button { font-size: 13.5px; }
 .lap-notes { max-width: 74ch; }
 
+/* wallet videos */
+.video-form { grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 28px; }
+.video-go { display: flex; gap: 12px; }
+.video-go .button { font-weight: 800; text-transform: uppercase; }
+.video-hype { --tint: #34d399; --tint-ink: #04231a; }
+.video-roast { --tint: #ff3b5c; --tint-ink: #21040a; }
+.button.video-hype, .button.video-roast { background: var(--tint); color: var(--tint-ink); border-color: transparent; }
+.video-stage { scroll-margin-top: 90px; }
+.video-list { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin: 28px 0 40px; }
+.video-list section { display: grid; align-content: start; gap: 12px; }
+.video-list h2 { margin: 0; }
+.video-list .button { display: grid; gap: 4px; padding: 15px 18px; text-align: left; text-decoration: none; }
+.video-list strong { font-size: 1.12rem; font-weight: 800; }
+.video-list span { font-size: .9rem; font-weight: 500; }
+.video-list [aria-current] { outline: 3px solid var(--tint); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .video-form { grid-template-columns: 1fr; }
+  .video-go .button { flex: 1; padding-inline: 10px; }
+  .video-list { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .video-list span { display: none; }
+}
+
 /* stock tokens */
 .stock-issuers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 24px; margin: 14px 0 34px; padding: 0; list-style: none; }
 .stock-issuers li { margin: 0; display: flex; flex-direction: column; }

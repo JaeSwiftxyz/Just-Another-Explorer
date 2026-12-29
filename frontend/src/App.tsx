@@ -22,6 +22,7 @@ import ScamPage from './pages/ScamPage';
 import SearchPage from './pages/SearchPage';
 import SwapPage from './pages/SwapPage';
 import ValidatorPage from './pages/ValidatorPage';
+import VideoPage from './pages/VideoPage';
 import WatchlistPage from './pages/WatchlistPage';
 import WhalesPage from './pages/WhalesPage';
 import TokenPage from './pages/TokenPage';
@@ -45,7 +46,7 @@ function AppRoutes() {
   const location = useLocation();
   return (
     <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
+      <Routes location={location} key={location.pathname.startsWith('/video/') ? '/video' : location.pathname}>
         <Route path="/" element={<HomePage />} />
         <Route path="/tx/:id" element={<TxPage />} />
         <Route path="/address/:id" element={<AddressPage />} />
@@ -63,6 +64,7 @@ function AppRoutes() {
         <Route path="/compare/:a?/:b?" element={<ComparePage />} />
         <Route path="/city" element={<CityPage />} />
         <Route path="/card/:a?/:b?" element={<CardPage />} />
+        <Route path="/video/:a?/:b?" element={<VideoPage />} />
         <Route path="/scam-check/:id?" element={<ScamPage />} />
         <Route path="/clean/:id?" element={<CleanPage />} />
         <Route path="/hacked/:id?" element={<HackedPage />} />
@@ -96,6 +98,7 @@ export default function App() {
               <Link to="/whales">Whale feed</Link>
               <Link to="/stocks">Stock tokens</Link>
               <Link to="/card">Trading cards</Link>
+              <Link to="/video">Wallet videos</Link>
               <Link to="/city">Solana City</Link>
               <Link to="/compare">Compare wallets</Link>
               <Link to="/watchlist">Alerts</Link>

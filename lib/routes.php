@@ -87,6 +87,9 @@ function route_for(string $uri): array
     if (preg_match('#^/api/name/([^/]+)$#', $path, $match)) {
         return ['type' => 'api_resolve', 'id' => $match[1]];
     }
+    if (preg_match('#^/api/clip/([^/]+/[^/]+)$#', $path, $match)) {
+        return ['type' => 'api_clip', 'id' => $match[1]];
+    }
     if ($path === '/api/clean') {
         return ['type' => 'api_clean_build', 'id' => ''];
     }
@@ -155,7 +158,7 @@ function route_for(string $uri): array
     if ($path === '/robots.txt' || $path === '/sitemap.xml') {
         return ['type' => substr($path, 1), 'id' => ''];
     }
-    if (preg_match('#^/(scam-check|clean|hacked|whales|stocks|card|city)(/|$)#', $path, $match)) {
+    if (preg_match('#^/(scam-check|clean|hacked|whales|stocks|card|video|city)(/|$)#', $path, $match)) {
         return ['type' => $match[1], 'id' => ''];
     }
     if (preg_match('#^/receipt/([^/]+)$#', $path, $match) && sol_detect($match[1])['type'] === 'tx') {

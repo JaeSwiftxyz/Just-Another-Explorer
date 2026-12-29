@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { filmSlug } from '../lib/films';
 
 const play = (
   <svg viewBox="0 0 11 12" aria-hidden="true">
@@ -8,7 +9,7 @@ const play = (
 
 export function LapLink({ address, mode }: { address: string; mode: 'hype' | 'roast' }) {
   return (
-    <Link to={`/address/${address}/${mode === 'hype' ? 'victory-lap' : 'walk-of-shame'}`} className={`button lap-button ${mode}`}>
+    <Link to={`/video/${filmSlug(mode, 'phone')}/${address}`} className={`button lap-button ${mode}`}>
       {play}
       {mode === 'hype' ? 'Victory lap' : 'Walk of shame'}
     </Link>

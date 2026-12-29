@@ -15,7 +15,7 @@ When a transaction fails, most explorers leave you with an error code. Just Anot
 
 Look up any wallet and you'll see its SOL balance, its tokens, an estimated total value and its recent activity, described in plain English. The wallet check shows whether another address has permission to spend its tokens, and whether any SOL is locked up in empty token accounts that could be reclaimed. A wallet story shows how old it is, how many transactions it has made and its biggest recent receipt. You can also create a 30-day recap with activity, swaps, fees and biggest move, save it as an image to share, and see a map of the wallets it deals with. There's a year in review too.
 
-Every wallet also gets two 35 second films. Victory Lap shows its best moments and Walk of Shame shows its worst, cut to music and made from its real history. Each comes in three styles: a phone blowing up at 3am, a movie trailer, and the wallet's life one day at a time. The messages from people in the phone one are jokes, but the trades are real. Your own browser draws the film and turns it into a video you can download and share.
+Just Another Wallet Video turns any wallet into a 35 second film, cut to music and made from its real history. There are twenty: ten that show its best moments and ten that show its worst. Watch it make breaking news, fight the market in an old arcade game, star in a nature documentary, stand trial with Mama as a witness, fly to the moon or miss, crash an old computer, or sweat through a TV quiz. What people say in them is a joke, but the trades are real. Your own browser draws the film and turns it into a video you can download. The server makes a smaller copy too, so a link pasted into Discord can play right there in the chat.
 
 Just Another Trading Card turns a wallet into a card with six real numbers and an animal that matches how it behaves: a cat for one that keeps getting liquidated, an owl for an old hand, a robot for one that never seems to sleep. Play it against any other wallet, and the higher number wins each round.
 
@@ -74,7 +74,7 @@ Just Another Explorer is free and there's no account to create. Your nicknames, 
 - Live mode: new transactions and coins appear as they happen
 - Profit and loss by token, from the newest 400 transactions
 - A year in review
-- Victory Lap and Walk of Shame: two 35 second films of a wallet's best and worst moments, in three styles, to download as a video
+- Just Another Wallet Video: twenty 35 second films of a wallet's best and worst moments, each with its own link, to download or play in Discord
 - Just Another Trading Card: any wallet as a card, to download or play against another wallet
 - Ask this wallet: questions in plain words, answered from its transactions
 - Time machine: what it held on any day
@@ -116,6 +116,7 @@ lib/          the API, one small file per job
 alerts-worker.php  one round of wallet alerts
 assets/       program logos and share-card fonts
 frontend/     the React app (Vite)
+films/        makes the small copies of the wallet films that Discord plays (Node, optional)
 tests/        PHP tests, no framework
 ```
 
@@ -156,8 +157,16 @@ All optional, set as environment variables for PHP.
 | `SX_RPC_URL` | your own `https://` Solana RPC, tried before the public ones |
 | `SX_ALERTS` | folder for alert subscriptions, writable by PHP and outside the web root |
 | `SX_CACHE` | cache folder, `data/cache` by default |
+| `SX_CLIPS` | folder for the Discord copies of wallet films, outside the web root |
 
 Wallet alerts need `php alerts-worker.php` to run about every 30 seconds, as the same user as PHP, from a timer such as systemd. Full history, profit and loss, holder links, asking a wallet, the time machine, the weekly summary, the wallet films, following stolen money, token life stories and parts of the year in review need a [Helius](https://www.helius.dev) address in `SX_RPC_URL`.
+
+The wallet films work without any setup. To make them play inside Discord as well, you need Node 22.18 or newer and `ffmpeg`:
+
+1. Create the `SX_CLIPS` folder with a `queue` folder inside it, both writable by PHP.
+2. Run `npm ci --ignore-scripts` in `films/`.
+3. Run `SITE=https://your.site node films/worker.mjs /path/to/clips` whenever something lands in `queue`, for example from a systemd path unit. It makes everything that is waiting, then stops.
+4. Serve the `.mp4` and `.jpg` files in that folder at `/clips/`, and set your own address as `SEO_SITE` in `lib/seo.php`.
 
 The model name is set in `lib/explain.php`. Keep keys out of the web root and out of git.
 

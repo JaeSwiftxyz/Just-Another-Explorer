@@ -10,7 +10,7 @@ const SEO_SITE = 'https://justanotherexplorer.com';
 const SEO_NAME = 'Just Another Explorer';
 const SEO_SITEMAP_TTL = 86400;
 /** Pages about one wallet or one transaction: endless, thin and costly to read, so they stay out of search. */
-const SEO_PRIVATE = ['/tx/', '/address/', '/block/', '/receipt/', '/search', '/compare/', '/card/', '/scam-check/', '/clean/', '/hacked/'];
+const SEO_PRIVATE = ['/tx/', '/address/', '/block/', '/receipt/', '/search', '/compare/', '/card/', '/video/', '/scam-check/', '/clean/', '/hacked/'];
 /** These fetch one link because a person shared it or asked about it, so they may read anything. */
 const SEO_READERS = ['Twitterbot', 'facebookexternalhit', 'LinkedInBot', 'Slackbot', 'Discordbot', 'TelegramBot', 'WhatsApp', 'ChatGPT-User', 'Claude-User', 'Perplexity-User'];
 
@@ -26,6 +26,16 @@ function seo_pages(): array
 {
     static $pages = null;
     return $pages ??= json_decode((string) file_get_contents(__DIR__ . '/pages.json'), true);
+}
+
+/** The film a link like /video/five-stars/<wallet> plays, as [title, description]. */
+function seo_film(string $path): ?array
+{
+    static $films = null;
+    $films ??= json_decode((string) file_get_contents(__DIR__ . '/films.json'), true);
+    [, $page, $slug, $id] = array_pad(explode('/', $path), 4, '');
+    $film = $page === 'video' && sol_detect($id)['type'] === 'address' ? $films[$slug] ?? null : null;
+    return $film === null ? null : [$film['name'] . ': ' . sol_short($id), $film['line'] . ' A 35 second video of a Solana wallet’s ' . ($film['mode'] === 'hype' ? 'best' : 'worst') . ' moments.'];
 }
 
 function seo_path(string $uri): string

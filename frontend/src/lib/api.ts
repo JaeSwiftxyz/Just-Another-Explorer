@@ -720,6 +720,13 @@ export interface LapProgress {
 }
 export const fetchLap = (id: string) => request<LapFacts | LapProgress>(`/api/address/${encodeURIComponent(id)}/lap`);
 
+export interface Clip {
+  state: 'making' | 'ready' | 'failed';
+  ahead?: number;
+}
+/** Asks for the copy of a film that Discord can play, and says how far along it is. */
+export const fetchClip = (slug: string, id: string) => request<Clip>(`/api/clip/${slug}/${encodeURIComponent(id)}`);
+
 export interface HolderLink {
   a: string;
   b: string;

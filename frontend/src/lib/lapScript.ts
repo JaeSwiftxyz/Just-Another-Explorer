@@ -3,9 +3,13 @@ import type { LapFacts, LapFlip } from './api';
 /** Turns a wallet's facts into the script of one 35 second film. Every line has to be true of the facts it is given. */
 
 export type LapMode = 'hype' | 'roast';
-/** The three ways to tell it, in the order the page offers them. */
-export const LOOKS = ['phone', 'trailer', 'days'] as const;
+/** The ways to tell it, in the order the page offers them. */
+export const LOOKS = ['phone', 'trailer', 'days', 'news', 'arcade', 'wild', 'court', 'launch', 'desktop', 'quiz'] as const;
+// a still from each opening
+export const POSTER = { phone: 14.4, trailer: 10, days: 17, news: 14.6, arcade: 13, wild: 10.2, court: 10.2, launch: 7.8, desktop: 14, quiz: 13 };
 export type LapLook = (typeof LOOKS)[number];
+/** One song, three mixes: message pings, nine booms, or ticks that speed up. The newer looks cut to one of those. */
+export const soundOf = (look: LapLook) => (look === 'phone' ? 'phone' : look === 'days' || look === 'arcade' || look === 'desktop' ? 'days' : 'trailer');
 type Line = [number, number][];
 export type Moment =
   | { kind: 'flip'; a: string; as: string; b: string; bs: string; cost: number; got: number; line: Line | null; secs: number; big: string; small: string }
@@ -49,6 +53,10 @@ const plural = (n: number, word: string, more = '') => `${count(n)}${more} ${wor
 const dayName = (day: number, year = true) => new Date(day * DAY * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }), timeZone: 'UTC' }).toUpperCase().replace('SEPT', 'SEP');
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 19);
 
+/** What gets stamped on the receipt: the good film, then the bad one. */
+const STAMPS: Partial<Record<LapLook, [string, string]>> = {
+  news: ['FRONT PAGE', 'BAD NEWS'], arcade: ['HIGH SCORE', 'GAME OVER'], wild: ['APEX', 'EATEN'], court: ['NOT GUILTY', 'GUILTY'], launch: ['LANDED', 'CRASHED'], desktop: ['INSTALLED', 'CRASHED'], quiz: ['CORRECT', 'WRONG'],
+};
 const HYPE = ['WINNER', 'CHAD', 'WHALE', 'GENIUS', 'SNIPER', 'MENACE', 'APE', 'BOSS', 'WIZARD', 'SAVAGE', 'GOAT', 'KILLER', 'ICON', 'MONSTER', 'DIAMONDHAND', 'LEGEND'];
 const ROAST = ['FOOL', 'BAGHOLDER', 'CLOWN', 'DEGEN', 'TOURIST', 'MUPPET', 'DONUT', 'GAMBLER', 'PLONKER', 'DIP BUYER', 'MELT', 'NOOB', 'MUG', 'EXIT LIQUIDITY', 'JEET', 'PAPERHAND'];
 
@@ -226,6 +234,6 @@ export function lapScript(d: LapFacts, mode: LapMode, label: string, id: string,
   return {
     mode, accent: hype ? '#34d399' : '#ff3b5c', name: label, date: dayName(Math.floor(d.made / DAY)), days: d.days,
     from: d.days_from, before: Math.max(0, d.tx_count - d.days.reduce((n, day) => n + day, 0)), first: d.complete && d.days_from === d.first_day, more, look, cards, notes: notes.slice(0, 15), moments: picked.map(([, moment]) => moment), hits, reel: [...reel.slice(lands + 1), ...reel.slice(0, lands + 1)],
-    receipt: hype ? { title: 'VICTORY LAP', rows: lines, total: 'LEGENDARY', stamp: 'CERTIFIED' } : { title: 'WALK OF SHAME', rows: lines, total: 'PAIN', stamp: 'REKT' },
+    receipt: hype ? { title: 'VICTORY LAP', rows: lines, total: 'LEGENDARY', stamp: STAMPS[look]?.[0] ?? 'CERTIFIED' } : { title: 'WALK OF SHAME', rows: lines, total: 'PAIN', stamp: STAMPS[look]?.[1] ?? 'REKT' },
   };
 }

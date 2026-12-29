@@ -46,6 +46,13 @@ test('missing pages say 404 and pages about one wallet are kept out of search', 
     $mine = '/card/' . I_ME;
     assert_contains('og/page/card.png', og_meta_tags(route_for($mine), ['REQUEST_URI' => $mine]));
     assert_contains('<h1>Just Another Trading Card</h1>', seo_body(route_for($mine), $mine, []));
+    $video = '/video/not-now-mama/' . I_ME;
+    assert_contains('<title>Not Now Mama: ', og_meta_tags(route_for($video), ['REQUEST_URI' => $video]));
+    assert_contains('name="robots" content="noindex"', og_meta_tags(route_for($video), ['REQUEST_URI' => $video]));
+    foreach (['/video/' . I_ME, '/video/nonsense/' . I_ME, '/video/five-stars/nonsense'] as $other) {
+        assert_same(null, seo_film($other), $other);
+        assert_contains('Turn a Solana Wallet Into a Video', og_meta_tags(route_for($other), ['REQUEST_URI' => $other]));
+    }
     $film = '/address/' . I_ME . '/victory-lap';
     assert_contains('<h1>Victory lap</h1>', seo_body(route_for($film), $film, []));
     foreach (['/search?q=x' => 200, '/' => 200, '/card/' . I_ME => 200, '/clean/' . I_ME => 200, '/address/' . I_ME . '/victory-lap' => 200] as $uri => $status) {

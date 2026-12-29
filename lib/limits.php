@@ -27,6 +27,8 @@ const LIMITS = [
     // reading a whole wallet costs node credits, so there is also one shared bucket for everybody
     'lap' => ['rate' => 20.0, 'burst' => 20, 'window' => 3600],
     'lap-all' => ['rate' => 60.0, 'burst' => 60, 'window' => 3600],
+    // one is made for every film somebody looks at, and each takes the server a while
+    'clip' => ['rate' => 40.0, 'burst' => 20, 'window' => 3600],
     'portfolio' => ['rate' => 30.0, 'burst' => 20, 'window' => 3600],
 ];
 

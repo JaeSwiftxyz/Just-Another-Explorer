@@ -38,6 +38,7 @@ require_once __DIR__ . '/lib/past.php';
 require_once __DIR__ . '/lib/names.php';
 require_once __DIR__ . '/lib/stake.php';
 require_once __DIR__ . '/lib/lap.php';
+require_once __DIR__ . '/lib/clip.php';
 require_once __DIR__ . '/lib/stocks.php';
 require_once __DIR__ . '/lib/city.php';
 require_once __DIR__ . '/lib/seo.php';
@@ -148,6 +149,7 @@ switch ($route['type']) {
     case 'api_stake':
     case 'api_name':
     case 'api_lap':
+    case 'api_clip':
     case 'api_resolve':
         $res = match ($route['type']) {
             'api_at' => api_at($route['id'], (string) ($_GET['date'] ?? ''), client_ip()),
@@ -161,6 +163,7 @@ switch ($route['type']) {
             'api_stake' => api_stake($route['id'], client_ip()),
             'api_name' => api_wallet_name($route['id'], client_ip()),
             'api_lap' => api_lap($route['id'], client_ip()),
+            'api_clip' => api_clip(...explode('/', $route['id'], 2), ip: client_ip()),
             'api_stocks' => api_stocks(),
             'api_city' => api_city(),
             'api_resolve' => api_name($route['id'], client_ip()),
@@ -290,6 +293,10 @@ switch ($route['type']) {
         $html = (string) file_get_contents($shell);
         $html = preg_replace('#<title>.*?</title>\s*#s', '', $html, 1) ?? $html;
         $path = seo_path($_SERVER['REQUEST_URI'] ?? '/');
+        if ($route['type'] === 'video' && str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'Discordbot') && seo_film($path) !== null) {
+            // a link nobody opened first: too late for this preview, ready for the next one
+            api_clip(...array_slice(explode('/', $path), 2, 2), ip: 'discord');
+        }
         $html = str_replace(['<!--OG-->', '<div id="root"></div>'], [og_meta_tags($route, $_SERVER) . seo_schema($route, $path), '<div id="root">' . seo_body($route, $path, og_card_data($route['type'], $route['id'])) . '</div>'], $html);
         http_response_code(seo_status($route, $path));
         header('content-type: text/html; charset=utf-8');

@@ -2,12 +2,12 @@ import daysSound from '../assets/lap-days.aac?url';
 import phoneSound from '../assets/lap-phone.aac?url';
 import trailerSound from '../assets/lap-trailer.aac?url';
 import { createFilm, LAP_SECONDS, type Film } from './lapFilm';
-import type { LapLook, LapScript } from './lapScript';
+import { soundOf, type LapLook, type LapScript } from './lapScript';
 import { aacPackets, mp4, type VideoChunk } from './mp4';
 
 const SOUND = { phone: phoneSound, trailer: trailerSound, days: daysSound };
 export const lapSound = async (look: LapLook) => {
-  const res = await fetch(SOUND[look]);
+  const res = await fetch(SOUND[soundOf(look)]);
   if (!res.ok) throw new Error('sound');
   return new Uint8Array(await res.arrayBuffer());
 };
