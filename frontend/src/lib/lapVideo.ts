@@ -1,12 +1,13 @@
-import hypeSound from '../assets/hype.aac?url';
-import roastSound from '../assets/roast.aac?url';
+import daysSound from '../assets/lap-days.aac?url';
+import phoneSound from '../assets/lap-phone.aac?url';
+import trailerSound from '../assets/lap-trailer.aac?url';
 import { createFilm, LAP_SECONDS, type Film } from './lapFilm';
-import type { LapMode, LapScript } from './lapScript';
+import type { LapLook, LapScript } from './lapScript';
 import { aacPackets, mp4, type VideoChunk } from './mp4';
 
-const SOUND = { hype: hypeSound, roast: roastSound };
-export const lapSound = async (mode: LapMode) => {
-  const res = await fetch(SOUND[mode]);
+const SOUND = { phone: phoneSound, trailer: trailerSound, days: daysSound };
+export const lapSound = async (look: LapLook) => {
+  const res = await fetch(SOUND[look]);
   if (!res.ok) throw new Error('sound');
   return new Uint8Array(await res.arrayBuffer());
 };
@@ -14,9 +15,9 @@ export const lapSound = async (mode: LapMode) => {
 export const lapFonts = () => Promise.all(['400 80px "Archivo Black"', '500 40px "IBM Plex Mono"', '800 80px "Plus Jakarta Sans"'].map((f) => document.fonts.load(f)));
 
 const SIZES = [
-  { width: 1920, height: 1080, fps: 60, codec: 'avc1.64002a', bitrate: 14_000_000 },
-  { width: 1920, height: 1080, fps: 30, codec: 'avc1.640028', bitrate: 10_000_000 },
-  { width: 1280, height: 720, fps: 30, codec: 'avc1.4d401f', bitrate: 6_000_000 },
+  { width: 1920, height: 1080, fps: 60, codec: 'avc1.64002a', bitrate: 9_000_000 },
+  { width: 1920, height: 1080, fps: 30, codec: 'avc1.640028', bitrate: 7_000_000 },
+  { width: 1280, height: 720, fps: 30, codec: 'avc1.4d401f', bitrate: 5_000_000 },
 ];
 
 export const canMakeVideo = () => typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
@@ -34,7 +35,7 @@ export async function lapVideo(script: LapScript, onProgress: (part: number) => 
   }
   if (!size) throw new Error('no encoder');
   const { width, height, fps } = size;
-  const [sound] = await Promise.all([lapSound(script.mode), lapFonts()]);
+  const [sound] = await Promise.all([lapSound(script.look), lapFonts()]);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

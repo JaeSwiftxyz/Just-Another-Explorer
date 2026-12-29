@@ -15,7 +15,7 @@ When a transaction fails, most explorers leave you with an error code. Just Anot
 
 Look up any wallet and you'll see its SOL balance, its tokens, an estimated total value and its recent activity, described in plain English. The wallet check shows whether another address has permission to spend its tokens, and whether any SOL is locked up in empty token accounts that could be reclaimed. A wallet story shows how old it is, how many transactions it has made and its biggest recent receipt. You can also create a 30-day recap with activity, swaps, fees and biggest move, save it as an image to share, and see a map of the wallets it deals with. There's a year in review too.
 
-Every wallet also gets two 15 second films. Victory Lap shows its best moments and Walk of Shame shows its worst, with music and moving charts, all made from its real history. Your own browser draws the film and turns it into a video you can download and share.
+Every wallet also gets two 35 second films. Victory Lap shows its best moments and Walk of Shame shows its worst, cut to music and made from its real history. Each comes in three styles: a phone blowing up at 3am, a movie trailer, and the wallet's life one day at a time. The messages from people in the phone one are jokes, but the trades are real. Your own browser draws the film and turns it into a video you can download and share.
 
 Just Another Trading Card turns a wallet into a card with six real numbers and an animal that matches how it behaves: a cat for one that keeps getting liquidated, an owl for an old hand, a robot for one that never seems to sleep. Play it against any other wallet, and the higher number wins each round.
 
@@ -74,7 +74,7 @@ Just Another Explorer is free and there's no account to create. Your nicknames, 
 - Live mode: new transactions and coins appear as they happen
 - Profit and loss by token, from the newest 400 transactions
 - A year in review
-- Victory Lap and Walk of Shame: two 15 second films of a wallet's best and worst moments, to download as a video
+- Victory Lap and Walk of Shame: two 35 second films of a wallet's best and worst moments, in three styles, to download as a video
 - Just Another Trading Card: any wallet as a card, to download or play against another wallet
 - Ask this wallet: questions in plain words, answered from its transactions
 - Time machine: what it held on any day

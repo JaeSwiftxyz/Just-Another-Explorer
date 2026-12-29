@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import ErrorPanel from '../components/ErrorPanel';
 import { LapLink } from '../components/LapButtons';
 import PageTransition from '../components/PageTransition';
 import { shortId } from '../lib/format';
 import { createFilm, LAP_SECONDS } from '../lib/lapFilm';
-import { lapScript, type LapMode, type LapScript } from '../lib/lapScript';
+import { lapScript, LOOKS, type LapMode, type LapScript } from '../lib/lapScript';
 import { canMakeVideo, lapFonts, lapSound, lapVideo } from '../lib/lapVideo';
 import { shareUrl } from '../lib/share';
 import { useLap } from '../lib/useLap';
 import { usePageMeta } from '../lib/usePageMeta';
 
-const POSTER = 1.7; // a still that shows the opening line
+const POSTER = { phone: 14.4, trailer: 10, days: 17 }; // a still from each opening
 
-function Player({ script, address }: { script: LapScript; address: string }) {
+function Player({ script, address, onRestyle }: { script: LapScript; address: string; onRestyle: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const film = useMemo(createFilm, []);
   const stop = useRef<() => void>(() => {});
@@ -23,7 +23,7 @@ function Player({ script, address }: { script: LapScript; address: string }) {
   const [problem, setProblem] = useState('');
   const [copied, setCopied] = useState(false);
   const [video, setVideo] = useState('');
-  const fileName = `${script.mode === 'hype' ? 'victory-lap' : 'walk-of-shame'}-${script.name.replace(/[^a-z0-9.-]+/gi, '')}.mp4`;
+  const fileName = `${script.mode === 'hype' ? 'victory-lap' : 'walk-of-shame'}-${script.look}-${script.name.replace(/[^a-z0-9.-]+/gi, '')}.mp4`;
 
   const draw = (t: number, blur?: number) => {
     const ctx = canvas.current?.getContext('2d', { alpha: false });
@@ -31,8 +31,8 @@ function Player({ script, address }: { script: LapScript; address: string }) {
   };
   useEffect(() => {
     alive.current = true;
-    draw(POSTER);
-    void lapFonts().then(() => alive.current && draw(POSTER));
+    draw(POSTER[script.look]);
+    void lapFonts().then(() => alive.current && draw(POSTER[script.look]));
     return () => {
       alive.current = false;
       stop.current();
@@ -53,7 +53,7 @@ function Player({ script, address }: { script: LapScript; address: string }) {
       stop.current = () => {};
       if (alive.current) {
         setPlaying(false);
-        draw(POSTER);
+        draw(POSTER[script.look]);
       }
     };
     const end = stop.current;
@@ -61,7 +61,7 @@ function Player({ script, address }: { script: LapScript; address: string }) {
     let clock = () => performance.now() / 1000 - from;
     try {
       void audio.resume();
-      const [bytes] = await Promise.all([lapSound(script.mode), lapFonts()]);
+      const [bytes] = await Promise.all([lapSound(script.look), lapFonts()]);
       const source = audio.createBufferSource();
       source.buffer = await audio.decodeAudioData(bytes.buffer as ArrayBuffer);
       if (!on) return;
@@ -121,6 +121,9 @@ function Player({ script, address }: { script: LapScript; address: string }) {
         </button>
       </div>
       <div className="lap-actions">
+        <button type="button" className="button" disabled={making !== null} onClick={onRestyle}>
+          See another style
+        </button>
         {video ? (
           <a className="button primary" href={video} download={fileName}>
             Save the video again
@@ -130,7 +133,7 @@ function Player({ script, address }: { script: LapScript; address: string }) {
             {making === null ? 'Download video' : `Making your video, ${Math.round(making * 100)}%`}
           </button>
         )}
-        <a className="button" href={shareUrl(`Just another ${last}. This Solana wallet’s ${title}:`, window.location.origin + window.location.pathname)} target="_blank" rel="noopener noreferrer">
+        <a className="button" href={shareUrl(`Just another ${last}. This Solana wallet’s ${title}:`, window.location.href)} target="_blank" rel="noopener noreferrer">
           Share on X
         </a>
         <button type="button" className="button" onClick={() => void navigator.clipboard.writeText(window.location.href).then(() => setCopied(true))}>
@@ -149,10 +152,12 @@ const STAGE = { history: 'transactions read so far', perps: 'transactions read. 
 
 export default function LapPage({ mode }: { mode: LapMode }) {
   const { id = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const look = LOOKS.find((l) => l === params.get('style')) ?? LOOKS[0];
   const { facts, progress, error, retry } = useLap(id);
-  const script = useMemo(() => (facts ? lapScript(facts, mode, facts.name || shortId(id)) : null), [facts, mode, id]);
+  const script = useMemo(() => (facts ? lapScript(facts, mode, facts.name || shortId(id), id, look) : null), [facts, mode, id, look]);
   const title = mode === 'hype' ? 'Victory lap' : 'Walk of shame';
-  usePageMeta(`${title} ${shortId(id)} · Just Another Explorer`, `The ${mode === 'hype' ? 'best' : 'worst'} moments of a Solana wallet, turned into a 15 second film.`);
+  usePageMeta(`${title} ${shortId(id)} · Just Another Explorer`, `The ${mode === 'hype' ? 'best' : 'worst'} moments of a Solana wallet, turned into a 35 second film.`);
   if (error) return <PageTransition><ErrorPanel error={error} onRetry={retry} /></PageTransition>;
   return (
     <PageTransition>
@@ -161,7 +166,7 @@ export default function LapPage({ mode }: { mode: LapMode }) {
           <div>
             <h1>{title}</h1>
             <p className="muted">
-              {mode === 'hype' ? 'The best moments of' : 'The worst moments of'} <span className="mono">{facts?.name || shortId(id)}</span>, in 15 seconds. It flashes a lot, and it has sound.
+              {mode === 'hype' ? 'The best moments of' : 'The worst moments of'} <span className="mono">{facts?.name || shortId(id)}</span>, in 35 seconds. It flashes a lot, and it has sound.
             </p>
           </div>
           <Link to={`/address/${id}`} className="button">
@@ -169,7 +174,7 @@ export default function LapPage({ mode }: { mode: LapMode }) {
           </Link>
         </div>
         {script ? (
-          <Player key={`${id}-${mode}`} script={script} address={id} />
+          <Player key={`${id}-${mode}-${look}`} script={script} address={id} onRestyle={() => setParams({ style: LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length] }, { replace: true, preventScrollReset: true })} />
         ) : (
           <div className="lap-stage">
             <div className="lap-wait" role="status">
@@ -194,6 +199,7 @@ export default function LapPage({ mode }: { mode: LapMode }) {
             Every number comes from public blockchain records: {facts.complete ? 'all' : 'the newest'} {facts.tx_count.toLocaleString('en-US')} transactions of this wallet{facts.perps && ', plus its Jupiter Perps trades'}.
             {!facts.perps_read && ' Its perps trades could not all be read just now, so some may be missing.'} A profit or loss is what one sale brought in against what those coins cost on average, in dollars on the day. Perps trades on other apps are not counted.
             {mode === 'hype' && ' This film only picks good moments, so it does not say whether the wallet is up overall.'}
+            {look === 'phone' && ' The messages from people are jokes. Only the ones from the wallet are real.'}
           </p>
         )}
       </div>

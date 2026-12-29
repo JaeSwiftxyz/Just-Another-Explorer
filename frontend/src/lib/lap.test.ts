@@ -16,36 +16,69 @@ const words = (o: unknown) => JSON.stringify(o);
 
 describe('wallet films', () => {
   it('tells the two stories from one busy wallet', () => {
-    const hype = lapScript(busy, 'hype', 'me.sns')!;
-    expect(hype.one).toMatchObject({ kind: 'flip', a: '$74', b: '$551', big: '×7.4', small: 'IN 64 SECONDS.', as: 'BOUGHT 00:00:00' });
-    expect(hype.two).toMatchObject({ kind: 'streak', count: 17, word: 'WINS' });
-    expect(hype.facts.map((f) => f.n)).toEqual(['$6.1M', '14,418', '+$505', '454']);
-    expect(hype.reel.at(-1)).toBe('LEGEND');
-    const roast = lapScript(busy, 'roast', 'me.sns')!;
-    expect(roast.one).toMatchObject({ kind: 'stack', big: '52 TIMES.', count: 52 });
-    expect(roast.one.kind === 'stack' && roast.one.items.length).toBe(40);
-    expect(roast.two).toMatchObject({ kind: 'flip', big: '−90%', small: 'IN 6 MINUTES.' });
-    expect(roast.facts).toHaveLength(4);
-    expect(roast.reel.at(-1)).toBe('PAPERHAND');
-    expect(roast.reel).toHaveLength(16);
+    const hype = lapScript(busy, 'hype', 'me.sns', 'wallet', 'phone')!;
+    expect(hype.moments.map((m) => m.kind)).toEqual(['flip', 'streak', 'tally']);
+    expect(hype.moments[0]).toMatchObject({ a: '$74', b: '$551', big: '×7.4', small: 'IN 64 SECONDS.', as: 'BOUGHT 00:00:00' });
+    expect(hype.moments[1]).toMatchObject({ count: 17, word: 'WINS' });
+    expect(hype.moments[2]).toMatchObject({ n: '+$505', word: 'IN ONE DAY', steps: [500, 4.98] });
+    expect(hype.hits.slice(0, 3)).toEqual([['$6.1M', 'TRADED ON PERPS'], ['14,418', 'TRANSACTIONS'], ['454', 'WINNING CLOSES']]);
+    expect(hype.cards.slice(2, 5)).toEqual(['TURNED $74 INTO $551', '17 WINS IN A ROW', '14,418 TRANSACTIONS']);
+    expect(hype.notes[0]).toEqual(['Mama ❤️', 'Are you still awake?']);
+    const roast = lapScript(busy, 'roast', 'me.sns', 'wallet', 'phone')!;
+    expect(roast.moments.map((m) => m.kind)).toEqual(['stack', 'flip', 'flip']);
+    expect(roast.moments[0]).toMatchObject({ big: '52 TIMES.', count: 52 });
+    expect(roast.moments[0].kind === 'stack' && roast.moments[0].items.length).toBe(40);
+    expect(roast.moments[1]).toMatchObject({ big: '−90%', small: 'IN 6 MINUTES.' });
+    // 331 missed on a coin that went from 22.64 to 32.32 means it was sold for 774
+    expect(roast.moments[2]).toMatchObject({ as: 'SOLD VVV FOR', a: '$774', bs: 'WORTH NOW', b: '$1,105', big: '+43%', small: 'VVV, WITHOUT YOU.' });
+    expect(roast.notes).toContainEqual(['Wallet', 'SOL long liquidated. −$12.50']);
+    expect(words(lapScript({ ...busy, early: { ...busy.early!, sold: 0 } }, 'roast', 'x', 'wallet', 'phone'))).not.toMatch(/WITHOUT YOU|Infinity|∞/);
   });
   it('fills both films for a quiet wallet without inventing trades', () => {
     for (const mode of ['hype', 'roast'] as const) {
-      const s = lapScript(quiet, mode, 'abc')!;
-      expect(s.facts).toHaveLength(4);
-      expect(s.receipt.rows).toHaveLength(6);
-      expect(s.reel).toHaveLength(16);
-      expect(s.one.kind).toBe('tally');
-      expect(words(s)).not.toMatch(/WINS|LIQUIDATED|PERP|undefined|NaN|\$/);
-      expect(s.dive[0]).toBeGreaterThanOrEqual(0);
+      for (const facts of [quiet, { ...quiet, complete: false }, { ...quiet, failed: 40, fees_sol: '0', active: 2, streak: 1, gap: 0, busiest: { day: 20003, count: 5 } }]) {
+        const s = lapScript(facts, mode, 'abc', 'wallet', 'phone')!;
+        expect(s.moments).toHaveLength(3);
+        expect(new Set(s.moments.map(words)).size).toBe(3);
+        expect(s.moments.every((m) => m.kind === 'tally')).toBe(true);
+        expect(s.hits).toHaveLength(5);
+        expect(new Set(s.hits.map(words)).size).toBe(5);
+        expect(s.receipt.rows.length).toBeGreaterThanOrEqual(5);
+        expect(words(s)).not.toMatch(/WINS|LIQUIDAT|PERP|undefined|NaN|\$|Bought|Sold/i);
+      }
+    }
+  });
+  it('sends as many messages, and shows as many cards, as the sound files have pings for', () => {
+    for (const mode of ['hype', 'roast'] as const) {
+      for (const facts of [quiet, busy, { ...busy, perps: null }, { ...busy, best: null, worst: null, early: null }]) {
+        const s = lapScript(facts, mode, 'abc', 'wallet', 'phone')!;
+        expect(s.notes).toHaveLength(15);
+        expect(s.cards).toHaveLength(8);
+      }
+    }
+  });
+  it('lands the reel on any word, and always the same one for the same wallet', () => {
+    for (const mode of ['hype', 'roast'] as const) {
+      const lands = (id: string) => lapScript(busy, mode, 'x', id, 'days')!.reel;
+      const seen = new Set(Array.from({ length: 400 }, (_, i) => lands(`wallet${i}`).at(-1)));
+      expect(seen.size).toBe(16);
+      expect(new Set(lands('a')).size).toBe(16);
+      expect(lands('a')).toEqual(lands('a'));
+      if (mode === 'roast') expect(seen).toContain('JEET');
     }
   });
   it('never claims an overall profit, and leaves a wallet with almost no history alone', () => {
-    expect(words(lapScript(busy, 'hype', 'x'))).not.toMatch(/TOTAL PROFIT|IN PROFIT|LOSS|LIQUIDATED|\bUP\b/);
-    expect(lapScript({ ...quiet, tx_count: 9 }, 'hype', 'x')).toBeNull();
+    expect(words(lapScript(busy, 'hype', 'x', 'wallet', 'trailer'))).not.toMatch(/TOTAL PROFIT|IN PROFIT|LOSS|LIQUIDATED|\bUP\b/);
+    expect(lapScript({ ...quiet, tx_count: 9 }, 'hype', 'x', 'wallet', 'trailer')).toBeNull();
+  });
+  it('only calls the first square the start when it is', () => {
+    const days = (d: LapFacts) => lapScript(d, 'hype', 'x', 'wallet', 'days')!;
+    expect(days(quiet)).toMatchObject({ first: true, before: 0 });
+    expect(days({ ...quiet, complete: false })).toMatchObject({ first: false, more: '+' });
+    expect(days({ ...quiet, tx_count: 100, first_day: 19000 })).toMatchObject({ first: false, before: 60 });
   });
   it('says when a history was too long to read in full', () => {
-    expect(words(lapScript({ ...quiet, tx_count: 20000, complete: false }, 'hype', 'x'))).toMatch(/20,000\+.*"DAYS ACTIVE","4\+"/);
+    expect(words(lapScript({ ...quiet, tx_count: 20000, complete: false }, 'hype', 'x', 'wallet', 'trailer'))).toMatch(/20,000\+.*"DAYS ACTIVE","4\+"/);
   });
 });
 

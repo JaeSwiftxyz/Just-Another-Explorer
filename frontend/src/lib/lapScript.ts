@@ -1,35 +1,37 @@
 import type { LapFacts, LapFlip } from './api';
 
-/** Turns a wallet's facts into the script of one 15 second film. Every line has to be true of the facts it is given. */
+/** Turns a wallet's facts into the script of one 35 second film. Every line has to be true of the facts it is given. */
 
 export type LapMode = 'hype' | 'roast';
+/** The three ways to tell it, in the order the page offers them. */
+export const LOOKS = ['phone', 'trailer', 'days'] as const;
+export type LapLook = (typeof LOOKS)[number];
 type Line = [number, number][];
 export type Moment =
   | { kind: 'flip'; a: string; as: string; b: string; bs: string; cost: number; got: number; line: Line | null; secs: number; big: string; small: string }
   | { kind: 'streak'; vals: number[]; count: number; word: string; letter: string; big: string }
   | { kind: 'stack'; word: string; items: [string, string, string][]; count: number; big: string; small: string }
-  | { kind: 'tally'; n: string; word: string; small: string };
-export interface Fact {
-  n: string;
-  s: string;
-  bg?: boolean;
-  grid?: boolean;
-  steps?: number[];
-  line?: Line | null;
-  was?: { n: string; s: string };
-}
+  | { kind: 'tally'; n: string; word: string; small: string; steps?: number[] };
 export interface LapScript {
   mode: LapMode;
   accent: string;
   name: string;
   date: string;
   days: number[];
-  said: [string, string, string];
-  dive: [number, string];
-  one: Moment;
-  two: Moment;
+  /** The day the first of those squares stands for. */
+  from: number;
+  /** Transactions older than those squares, and whether the first square really is the wallet's first day. */
+  before: number;
+  first: boolean;
+  more: string;
+  look: LapLook;
+  /** The openings: title cards for the trailer, messages for the phone. */
+  cards: string[];
+  notes: [string, string][];
+  /** The three best stories, then five shorter facts. */
+  moments: Moment[];
+  hits: [string, string][];
   receipt: { title: string; rows: [string, string][]; total: string; stamp: string };
-  facts: Fact[];
   reel: string[];
 }
 
@@ -43,7 +45,6 @@ export const money = (n: number) => {
   if (v >= 20) return `$${count(v)}`;
   return `$${v.toFixed(2)}`;
 };
-const price = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : `$${Number(n.toPrecision(3)).toLocaleString('en-US', { maximumFractionDigits: 12 })}`);
 const plural = (n: number, word: string, more = '') => `${count(n)}${more} ${word}${n === 1 && !more ? '' : 'S'}`;
 const dayName = (day: number, year = true) => new Date(day * DAY * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }), timeZone: 'UTC' }).toUpperCase().replace('SEPT', 'SEP');
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 19);
@@ -68,8 +69,18 @@ function flip(f: LapFlip): Moment {
   };
 }
 
+/** What a coin sold for, against what the same coins are worth now. */
+function soldEarly(e: NonNullable<LapFacts['early']>, days: number): Moment {
+  const cost = (e.sold * e.missed) / (e.now - e.sold);
+  const got = cost + e.missed;
+  return {
+    kind: 'flip', a: money(cost), as: `SOLD ${e.symbol.toUpperCase().slice(0, 12)} FOR`, b: money(got), bs: 'WORTH NOW', cost, got, line: e.line, secs: days * DAY,
+    big: got / cost >= 2 ? `×${got / cost >= 100 ? count(got / cost) : (got / cost).toFixed(1)}` : `+${Math.round((got / cost - 1) * 100)}%`, small: `${e.symbol.toUpperCase().slice(0, 12)}, WITHOUT YOU.`,
+  };
+}
+
 /** Null when there is not enough history to fill a film without padding it. */
-export function lapScript(d: LapFacts, mode: LapMode, label: string): LapScript | null {
+export function lapScript(d: LapFacts, mode: LapMode, label: string, id: string, look: LapLook): LapScript | null {
   if (d.tx_count < 10 || d.active < 2) return null;
   const p = d.perps;
   const more = d.complete ? '' : '+';
@@ -83,13 +94,22 @@ export function lapScript(d: LapFacts, mode: LapMode, label: string): LapScript 
   // 30 pillars fit on screen; the number above them is always the real one
   const run = (vals: number[], word: string, letter: string): Moment => ({ kind: 'streak', vals: vals.slice(-30).map(Math.abs), count: vals.length, word, letter, big: 'IN A ROW.' });
 
-  type Key = 'flip' | 'run' | 'liq' | 'tx' | 'active' | 'failed' | 'busiest';
+  const symbol = d.early?.symbol.toUpperCase().slice(0, 12);
+  const biggest: Moment = { kind: 'tally', n: atLeast(d.busiest.count), word: 'IN ONE DAY', small: `${dayName(d.busiest.day)}.` };
+  const straight = (small: string): Moment => ({ kind: 'tally', n: plural(d.streak, 'DAY', more), word: 'LONGEST STREAK', small });
+
+  type Key = 'flip' | 'run' | 'liq' | 'early' | 'day' | 'tx' | 'active' | 'failed' | 'busiest' | 'streak' | 'gap' | 'worked' | 'none';
+  // best first; the plain totals at the end are there for every wallet, so there are always three
   const moments: ([Key, Moment] | false)[] = hype
     ? [
         !!d.best && (d.best.got / d.best.cost >= 1.2 || d.best.got - d.best.cost >= 50) && ['flip', flip(d.best)],
         !!p && p.win_run.length >= 5 && ['run', run(p.win_run, 'WINS', 'W')],
+        !!p?.best_day && p.best_day.usd >= 20 && ['day', { kind: 'tally', n: `+${money(p.best_day.usd)}`, word: 'IN ONE DAY', small: `${dayName(p.best_day.day)}.`, steps: p.best_day.pnls }],
         ['tx', { kind: 'tally', n: txs, word: 'TRANSACTIONS', small: 'AND COUNTING.' }],
+        ['streak', straight(d.streak >= 5 ? 'NO DAYS OFF.' : 'LOCKED IN.')],
         ['active', { kind: 'tally', n: atLeast(d.active), word: 'DAYS ACTIVE', small: 'STILL HERE.' }],
+        ['busiest', biggest],
+        ['worked', { kind: 'tally', n: atLeast(d.tx_count - d.failed), word: 'WENT THROUGH', small: 'ON CHAIN. FOREVER.' }],
       ]
     : [
         liquidations.length > 0 && ['liq', {
@@ -97,53 +117,53 @@ export function lapScript(d: LapFacts, mode: LapMode, label: string): LapScript 
           big: liquidations.length === 1 ? 'ONCE.' : liquidations.length === 2 ? 'TWICE.' : `${count(liquidations.length)} TIMES.`, small: liquidations.length === 1 ? 'ONCE IS ENOUGH.' : 'AND KEPT GOING.',
         }],
         !!d.worst && d.worst.got / d.worst.cost <= 0.85 && ['flip', flip(d.worst)],
+        !!d.early && d.early.sold > 0 && ['early', soldEarly(d.early, d.made / DAY - d.early.t / DAY)],
         !!p && p.loss_run.length >= 5 && ['run', run(p.loss_run, 'LOSSES', 'L')],
-        d.busiest.count >= 20 && ['busiest', { kind: 'tally', n: atLeast(d.busiest.count), word: 'IN ONE DAY', small: 'TOUCH GRASS.' }],
+        !!p?.worst_day && p.worst_day.usd <= -10 && ['day', { kind: 'tally', n: `−${money(p.worst_day.usd)}`, word: 'IN ONE DAY', small: `${dayName(p.worst_day.day)}.`, steps: p.worst_day.pnls }],
         d.failed >= 20 && ['failed', { kind: 'tally', n: atLeast(d.failed), word: 'FAILED', small: 'SKILL ISSUE.' }],
+        d.busiest.count >= 20 && ['busiest', { ...biggest, small: 'TOUCH GRASS.' }],
+        d.gap >= 7 && ['gap', { kind: 'tally', n: plural(d.gap, 'DAY', more), word: 'GONE', small: 'THEN CAME BACK.' }],
         ['tx', { kind: 'tally', n: txs, word: 'TRANSACTIONS', small: 'FOR WHAT?' }],
         ['active', { kind: 'tally', n: atLeast(d.active), word: 'DAYS ACTIVE', small: 'GO OUTSIDE.' }],
+        d.busiest.count < 20 && ['busiest', { ...biggest, small: 'THAT WAS THE BIG ONE.' }],
+        ['streak', straight(d.streak >= 5 ? 'SEEK HELP.' : 'IS THAT IT?')],
+        ['none', { kind: 'tally', n: '0', word: 'LESSONS LEARNED', small: 'AS USUAL.' }],
       ];
-  const [one, two] = moments.filter((m): m is [Key, Moment] => !!m);
-  const used = new Set<Key>([one[0], two[0]]);
+  const picked = moments.filter((m): m is [Key, Moment] => !!m).slice(0, 3);
+  const used = new Set<Key | undefined>(picked.map(([key]) => key));
 
-  const quick: (Fact | false | undefined | null)[] = hype
+  const quick: ([string, string, Key?] | false)[] = hype
     ? [
-        !!p && p.volume >= 1e4 && { n: money(p.volume), s: 'TRADED ON PERPS' },
-        !used.has('tx') && { n: txs, s: 'TRANSACTIONS', grid: true },
-        !!p?.best_day && p.best_day.usd >= 20 && { n: `+${money(p.best_day.usd)}`, s: `ON PERPS, ${dayName(p.best_day.day, false)}`, steps: p.best_day.pnls },
-        d.streak >= 5 && { n: plural(d.streak, 'DAY', more), s: 'WITHOUT A DAY OFF' },
-        !!p && p.wins >= 10 && { n: count(p.wins), s: 'WINNING CLOSES' },
-        d.coins >= 3 && { n: plural(d.coins, 'COIN', more), s: 'TRADED' },
-        d.swaps >= 5 && { n: atLeast(d.swaps), s: 'COIN SWAPS' },
-        d.complete && { n: since, s: 'HERE SINCE' },
-        !used.has('active') && { n: plural(d.active, 'DAY', more), s: 'ACTIVE ON SOLANA', grid: true },
-        { n: atLeast(d.busiest.count), s: `IN ONE DAY, ${dayName(d.busiest.day, false)}`, grid: true },
-        worked >= 80 && { n: `${worked}%`, s: 'WENT THROUGH' },
+        !!p && p.volume >= 1e4 && [money(p.volume), 'TRADED ON PERPS'],
+        [txs, 'TRANSACTIONS', 'tx'],
+        !!p && p.wins >= 10 && [count(p.wins), 'WINNING CLOSES'],
+        d.streak >= 5 && [plural(d.streak, 'DAY', more), 'WITHOUT A DAY OFF', 'streak'],
+        d.coins >= 3 && [plural(d.coins, 'COIN', more), 'TRADED'],
+        d.swaps >= 5 && [atLeast(d.swaps), 'COIN SWAPS'],
+        [plural(d.active, 'DAY', more), 'ON CHAIN', 'active'],
+        [atLeast(d.busiest.count), 'IN ONE DAY', 'busiest'],
+        d.complete && [since, 'HERE SINCE'],
+        [`${worked}%`, 'WENT THROUGH'],
+        [plural(d.streak, 'DAY', more), 'LONGEST STREAK', 'streak'],
       ]
     : [
-        !used.has('run') && !!p && p.loss_run.length >= 3 && { n: `${p.loss_run.length} LOSSES`, s: `IN A ROW.${p.loss_day ? ' ONE DAY.' : ''}`, steps: p.loss_run },
-        !used.has('failed') && d.failed >= 5 && { n: atLeast(d.failed), s: 'FAILED TRANSACTIONS', grid: true },
-        !!d.early && { n: price(d.early.now), s: 'WHAT IT’S WORTH NOW', was: { n: price(d.early.sold), s: `SOLD ${d.early.symbol.toUpperCase().slice(0, 12)} AT` }, line: d.early.line },
-        !!p && p.fees >= 5 && { n: money(p.fees), s: 'PAID IN PERP FEES' },
-        !!p?.worst_day && p.worst_day.usd <= -10 && { n: `−${money(p.worst_day.usd)}`, s: `ON PERPS, ${dayName(p.worst_day.day, false)}`, steps: p.worst_day.pnls },
-        !used.has('busiest') && d.busiest.count >= 20 && { n: atLeast(d.busiest.count), s: 'IN ONE DAY. TOUCH GRASS.', grid: true },
-        d.gap >= 3 && { n: plural(d.gap, 'DAY', more), s: 'GONE WITHOUT A WORD' },
-        d.streak >= 3 && { n: plural(d.streak, 'DAY', more), s: 'WITHOUT A BREAK' },
-        !used.has('tx') && { n: txs, s: 'TRANSACTIONS. FOR WHAT?', grid: true },
-        d.coins >= 1 && { n: plural(d.coins, 'COIN', more), s: 'TRADED. WHY?' },
-        Number(d.fees_sol) > 0 && { n: `${Number(Number(d.fees_sol).toPrecision(2))}${more} SOL`, s: 'BURNED ON FEES' },
-        !used.has('active') && { n: plural(d.active, 'DAY', more), s: 'SPENT DOING THIS', grid: true },
-        d.complete && idle > 0 && { n: plural(idle, 'DAY'), s: 'DOING NOTHING' },
-        d.complete && { n: since, s: 'WHEN IT ALL STARTED' },
-        { n: atLeast(d.busiest.count), s: 'ON ITS BIGGEST DAY', grid: true },
+        !!p && p.loss_run.length >= 3 && [`${p.loss_run.length} LOSSES`, 'IN A ROW', 'run'],
+        d.failed >= 5 && [atLeast(d.failed), 'FAILED', 'failed'],
+        !!p && p.fees >= 5 && [money(p.fees), 'PAID IN FEES'],
+        !!p?.worst_day && p.worst_day.usd <= -10 && [`−${money(p.worst_day.usd)}`, 'IN ONE DAY', 'day'],
+        d.gap >= 3 && [plural(d.gap, 'DAY', more), 'MISSING', 'gap'],
+        [atLeast(d.busiest.count), 'IN ONE DAY', 'busiest'],
+        d.coins >= 1 && [plural(d.coins, 'COIN', more), 'TRADED. WHY?'],
+        [txs, 'TRANSACTIONS', 'tx'],
+        Number(d.fees_sol) > 0 && [`${Number(Number(d.fees_sol).toPrecision(2))}${more} SOL`, 'BURNED ON FEES'],
+        [plural(d.active, 'DAY', more), 'OF THIS', 'active'],
+        d.complete && idle > 0 && [plural(idle, 'DAY'), 'DOING NOTHING'],
+        ['0', 'LESSONS LEARNED', 'none'],
+        ['0', 'REFUNDS'],
       ];
-  const found = quick.filter((f): f is Fact => !!f);
-  while (found.length < 4) found.push({ ...found[found.length % 2] });
-  // the first and last land on a full page of colour, which only suits the plain ones
-  const plain = (f: Fact) => !f.line && !f.was && !f.grid && !f.steps;
-  const four = found.slice(0, 4);
-  const ends = [...four.filter(plain), ...four.filter((f) => !plain(f))];
-  const facts = [ends[0], ...four.filter((f) => f !== ends[0] && f !== ends[1]), ends[1]].map((f, i) => (i === 0 || i === 3 ? { ...f, bg: true, grid: false } : f));
+  // what already has its own moment only comes back when a quiet wallet has nothing else
+  const ready = quick.filter((q): q is [string, string, Key?] => !!q);
+  const hits = [...ready.filter((q) => !used.has(q[2])), ...ready.filter((q) => used.has(q[2]))].slice(0, 5).map(([n, s]): [string, string] => [n, s]);
 
   const rows: ([string, string] | false)[] = hype
     ? [
@@ -175,14 +195,37 @@ export function lapScript(d: LapFacts, mode: LapMode, label: string): LapScript 
   const lines = rows.filter((r): r is [string, string] => !!r).slice(0, hype ? 6 : 5);
   if (!hype) lines.push(['LESSONS LEARNED', '0']);
 
-  const day = hype ? (used.has('flip') ? Math.floor(d.best!.t / DAY) : p?.best_day?.day) : p?.worst_day?.day ?? (used.has('flip') ? Math.floor(d.worst!.t / DAY) : undefined);
-  const inside = (n: number | undefined): n is number => n !== undefined && n >= d.days_from && n < d.days_from + d.days.length;
-  const dive = inside(day) ? day : inside(d.busiest.day) ? d.busiest.day : d.last_day;
-  const last = hype ? 'LEGEND' : d.early || used.has('flip') ? 'PAPERHAND' : liquidations.length > 0 ? 'DEGEN' : 'TOURIST';
+  const swing = hype ? d.best : d.worst;
+  const turned = swing && `TURNED ${money(swing.cost)} INTO ${money(swing.got)}`;
+  const cards = hype
+    ? ['IN A WORLD OF PAPER HANDS', 'ONE WALLET', turned || 'KEPT SHOWING UP', p && p.win_run.length >= 3 ? `${p.win_run.length} WINS IN A ROW` : `${plural(d.active, 'DAY', more)} ON CHAIN`, `${txs} TRANSACTIONS`, 'NO SLEEP.', 'NO FEAR.', 'NO REFUNDS.']
+    : ['IN A WORLD OF EASY MONEY', 'ONE WALLET', turned || 'HAD OTHER IDEAS', liquidations.length > 0 ? plural(liquidations.length, 'LIQUIDATION') : `${plural(d.active, 'DAY', more)} OF THIS`, d.failed >= 5 ? `${atLeast(d.failed)} FAILED TRANSACTIONS` : `${txs} TRANSACTIONS`, 'NO SLEEP.', 'NO PLAN.', 'NO REFUNDS.'];
+
+  // the wallet's lines are true; everyone else is there for the jokes, and there are enough of those for any wallet
+  type Note = [string, string];
+  const MAMA = 'Mama ❤️';
+  const chat = 'Group chat';
+  const lost = liquidations.map(([coin, side, usd]): Note => ['Wallet', `${coin} ${side} liquidated. −$${usd.toFixed(2)}`]);
+  const traded: Note[] = swing ? [['Wallet', `Bought for ${money(swing.cost)}.`], ['Wallet', `Sold for ${money(swing.got)}.`], [chat, hype ? 'HOW' : 'ouch']] : [];
+  const notes: Note[] = hype
+    ? [
+        [MAMA, 'Are you still awake?'], ...traded, ...(p && p.win_run.length >= 3 ? [['Wallet', `${p.win_run.length} wins in a row.`] as Note] : []),
+        [chat, 'what are we buying'], [MAMA, 'Proud of you x'], ['Wallet', `${txs} transactions.`], [chat, 'send the wallet'], ['Ex', 'hey stranger'], [chat, 'SEND THE WALLET'], ['Boss', 'Are you coming in today?'],
+        [chat, 'not coming in lol'], [MAMA, 'Eat something please'], ['Bank', 'Is this really you?'], [chat, 'legend'], ['Landlord', 'Rent early?? Thank you'], [MAMA, 'Go to bed x'], [chat, 'never go to bed'], ['Boss', 'Hello?'],
+      ]
+    : [
+        [MAMA, 'Up late again?'], ...lost.slice(0, 2), ...(lost.length > 0 ? [[MAMA, 'What does liquidated mean?'] as Note] : []), ...(lost.length > 1 && d.early ? [] : traded),
+        ...(d.early ? [['Wallet', `Sold ${symbol}.`], [chat, `${symbol} went up after you sold lol`]] as Note[] : []), ...(d.failed > 1 ? [['Wallet', 'Transaction failed.'], ['Wallet', 'Transaction failed.']] as Note[] : []),
+        [MAMA, 'Dinner’s at 6. Please come outside.'], ...lost.slice(2, 4), [chat, 'are you ok'], [MAMA, 'Your cousin got a real job'], ['Ex', 'saw the wallet. wow'], [chat, 'delete the app'], ['Bank', 'Is everything alright?'],
+        ['Wallet', `${txs} transactions.`], [chat, 'for what'], ['Boss', 'You’re on mute'], [MAMA, 'Your room is still here x'], ['Landlord', 'Rent?'], [chat, 'bro'], [chat, 'BRO'], [MAMA, 'Call me'],
+      ];
+
+  // any word can win, but the same wallet always gets the same one, so the film, the file and the link agree
+  const reel = hype ? HYPE : ROAST;
+  const lands = [...id].reduce((n, letter) => (n * 31 + letter.charCodeAt(0)) >>> 0, 7) % reel.length;
   return {
     mode, accent: hype ? '#34d399' : '#ff3b5c', name: label, date: dayName(Math.floor(d.made / DAY)), days: d.days,
-    said: hype ? ['THEY SAID IT’S', 'JUST ANOTHER', 'WALLET.'] : ['“TRUST ME.', 'I KNOW WHAT', 'I’M DOING.”'], dive: [dive - d.days_from, dayName(dive)],
-    one: one[1], two: two[1], facts, reel: [...(hype ? HYPE : ROAST).filter((w) => w !== last), last],
+    from: d.days_from, before: Math.max(0, d.tx_count - d.days.reduce((n, day) => n + day, 0)), first: d.complete && d.days_from === d.first_day, more, look, cards, notes: notes.slice(0, 15), moments: picked.map(([, moment]) => moment), hits, reel: [...reel.slice(lands + 1), ...reel.slice(0, lands + 1)],
     receipt: hype ? { title: 'VICTORY LAP', rows: lines, total: 'LEGENDARY', stamp: 'CERTIFIED' } : { title: 'WALK OF SHAME', rows: lines, total: 'PAIN', stamp: 'REKT' },
   };
 }

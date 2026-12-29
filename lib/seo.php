@@ -16,8 +16,8 @@ const SEO_READERS = ['Twitterbot', 'facebookexternalhit', 'LinkedInBot', 'Slackb
 
 /** Films and receipts belong to one wallet or payment, so they have a title but no place in search. */
 const SEO_EXTRAS = [
-    'victory-lap' => ['Victory lap', 'The best moments of a Solana wallet, turned into a 15 second film.'],
-    'walk-of-shame' => ['Walk of shame', 'The worst moments of a Solana wallet, turned into a 15 second film.'],
+    'victory-lap' => ['Victory lap', 'The best moments of a Solana wallet, turned into a 35 second film.'],
+    'walk-of-shame' => ['Walk of shame', 'The worst moments of a Solana wallet, turned into a 35 second film.'],
     'receipt' => ['Payment receipt', 'A printable receipt for a Solana payment, checked against the blockchain.'],
 ];
 
