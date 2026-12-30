@@ -25,7 +25,7 @@ test('a city block counts everybody and shows a fair sample', function (): void 
     $txs = array_map(fn($i) => ct_tx("s$i", $i < 100 ? CT_PUMP : CITY_BASICS[0], null, $i % 4 === 0 ? ['x' => 1] : null), range(0, 119));
     $body = city_block(['blockTime' => 9, 'transactions' => $txs], 77);
     assert_same([77, 120, 30, 100, 20], [$body['slot'], $body['total'], $body['failed'], $body['places']['meme'], $body['places']['post']]);
-    assert_same([60, 's0', 's118', 50], [count($body['riders']), $body['riders'][0]['sig'], $body['riders'][59]['sig'], count(array_filter($body['riders'], fn($r) => $r['place'] === 'meme'))]);
+    assert_same([60, 's0', 's119', 40, 20], [count($body['riders']), $body['riders'][0]['sig'], $body['riders'][59]['sig'], count(array_filter($body['riders'], fn($r) => $r['place'] === 'meme')), count(array_filter($body['riders'], fn($r) => $r['place'] === 'post'))]);
     assert_same([], city_block(['transactions' => []], 1)['riders']);
 });
 

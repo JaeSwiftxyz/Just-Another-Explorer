@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Solana City: one real block at a time, with every transaction sorted by the kind of place it was going. */
 
-const CITY_TTL = 5;
+const CITY_TTL = 2;
 const CITY_RIDERS = 60;
 const CITY_BASICS = ['11111111111111111111111111111111', 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL', 'ComputeBudget111111111111111111111111111111', 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo'];
 /** The first place with a match wins, so a loan that swaps on the way counts as a loan. */
@@ -51,6 +51,38 @@ function city_place(array $programs): array
     return [array_diff($programs, CITY_BASICS) === [] ? 'post' : 'works', ''];
 }
 
+/** Up to $cap riders, taking turns across the buildings and spread evenly within each, so no stop sits empty. */
+function city_sample(array $riders, int $cap): array
+{
+    $buckets = [];
+    foreach ($riders as $rider) {
+        $buckets[$rider['place']][] = $rider;
+    }
+    $take = [];
+    $sizes = array_map('count', $buckets);
+    while ($cap > 0) {
+        $any = false;
+        foreach ($sizes as $place => $n) {
+            if ($cap > 0 && ($take[$place] ?? 0) < $n) {
+                $take[$place] = ($take[$place] ?? 0) + 1;
+                $cap--;
+                $any = true;
+            }
+        }
+        if (!$any) {
+            break;
+        }
+    }
+    $out = [];
+    foreach ($take as $place => $k) {
+        $n = $sizes[$place];
+        for ($i = 0; $i < $k; $i++) {
+            $out[] = $buckets[$place][intdiv($i * $n, $k)];
+        }
+    }
+    return $out;
+}
+
 function city_block(array $block, int $slot): array
 {
     $places = array_fill_keys(['meme', 'swap', 'casino', 'post', 'bank', 'arcade', 'works'], 0);
@@ -61,11 +93,10 @@ function city_block(array $block, int $slot): array
         $riders[] = ['sig' => $tx['transaction']['signatures'][0], 'place' => $place, 'ok' => ($tx['meta']['err'] ?? null) === null, 'app' => $app, 'fee' => (int) ($tx['meta']['fee'] ?? 0)];
     }
     $total = count($riders);
-    $shown = min(CITY_RIDERS, $total);
     return [
         'slot' => $slot, 'time' => (int) ($block['blockTime'] ?? 0), 'total' => $total, 'failed' => count(array_filter($riders, fn($r) => !$r['ok'])), 'places' => $places,
-        // evenly spread through the block, so the people shown are a fair sample of everybody in it
-        'riders' => array_map(fn($i) => $riders[intdiv($i * $total, $shown)], $shown > 0 ? range(0, $shown - 1) : []),
+        // every stop gets its share of the people on board, so one busy building cannot crowd out the rest
+        'riders' => city_sample($riders, CITY_RIDERS),
     ];
 }
 

@@ -1,5 +1,5 @@
 import { ANIMALS, pen } from './cardArt';
-import { BUS_W, DOORS, GROUND, HEIGHT, LIMO_W, PLACE_INFO, PLACES, type Bus, type City, type Limo, type Person, type Place, type Sky } from './city';
+import { BUS_W, DOORS, GROUND, HEIGHT, IN_TIME, LIMO_W, PLACE_INFO, PLACES, type Bus, type City, type Limo, type Person, type Place, type Sky } from './city';
 
 /** Draws Solana City. World units: 640 tall, buildings stand on 432, the road runs along the bottom. */
 
@@ -256,7 +256,7 @@ function person(ctx: Ctx, m: Person, t: number, picked: boolean): void {
   const sad = m.state === 'no' || m.state === 'off';
   ctx.save();
   ctx.translate(m.x, m.y);
-  ctx.globalAlpha = m.state === 'in' ? Math.max(0, 1 - spent / 0.4) : m.state === 'off' ? Math.min(1, Math.max(0, (5 - spent) / 1.2)) : 1;
+  ctx.globalAlpha = m.state === 'in' ? Math.max(0, 1 - spent / IN_TIME) : m.state === 'off' ? Math.min(1, Math.max(0, (5 - spent) / 1.2)) : 1;
   if (picked) {
     pen(ctx, t).e(0, 0, 19, 7, '#34f5a1');
     l('M0-66V-54M-6-59L0-52L6-59', '#34f5a1', 4);

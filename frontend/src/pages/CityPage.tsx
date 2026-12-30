@@ -45,7 +45,7 @@ function Card({ found, whales, close }: { found: NonNullable<Hit>; whales: Whale
   } else if (found.kind === 'bus') {
     const { block } = found.bus;
     title = `Block ${block.slot.toLocaleString('en-US')}`;
-    body = `This bus is carrying ${block.total} transactions, and ${block.failed} of them failed.${block.total > block.riders.length ? ` ${block.riders.length} of them get off here, picked evenly from the whole block.` : ''}`;
+    body = `This bus is carrying ${block.total} transactions, and ${block.failed} of them failed.${block.total > block.riders.length ? ` ${block.riders.length} of them get off here, shared out across the stops.` : ''}`;
     link = <Link to={`/block/${block.slot}`}>Open this block</Link>;
   } else if (found.kind === 'limo') {
     const move = whales.find((w) => w.signature === found.limo.lift.id);
@@ -249,7 +249,7 @@ export default function CityPage() {
               A bus is one block, a batch of transactions that Solana adds in one go. Solana is far too fast to show them all, so you see one bus every five seconds{every && every > 1 ? `, about one block in every ${every}` : ''}.
             </dd>
             <dt>People</dt>
-            <dd>Up to 60 get off each bus, picked evenly from everybody on board.</dd>
+            <dd>Up to 60 get off each bus, shared out across the stops and picked evenly from everybody on board.</dd>
             <dt>Turned away</dt>
             <dd>A red cross at the door means the transaction failed. It still took a seat on the bus and paid the fare, but nothing else happened.</dd>
             <dt>Limos</dt>

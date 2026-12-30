@@ -19,6 +19,17 @@ it('lets everybody off, lets the good ones in and turns the failed ones away', (
   expect([city.people.length, city.buses.length]).toEqual([0, 0]);
 });
 
+it('lets people linger at the door for a moment before fading', () => {
+  const city = newCity();
+  addBus(city, block([rider('aaa')]));
+  for (let s = 0; s < 600 && !city.people.some((p) => p.state === 'in'); s++) run(city, 0.1);
+  const inside = city.people.find((p) => p.state === 'in')!;
+  run(city, 1);
+  expect(city.people.includes(inside)).toBe(true);
+  run(city, 2);
+  expect(city.people.length).toBe(0);
+});
+
 it('finds what was tapped', () => {
   const city = newCity();
   expect(hit(city, DOORS.bank, 300)).toEqual({ kind: 'place', place: 'bank' });

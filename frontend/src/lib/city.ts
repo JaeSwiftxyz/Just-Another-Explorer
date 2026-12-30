@@ -86,6 +86,8 @@ export const addLimo = (city: City, lift: Lift): void => void city.limos.push({ 
 const BUS_SPEED = 165;
 const LIMO_SPEED = 250;
 
+export const IN_TIME = 1.5; // seconds someone stays in the doorway, fading, after reaching it
+
 export function step(city: City, dt: number): void {
   city.t += dt;
   for (const bus of city.buses) {
@@ -116,7 +118,7 @@ export function step(city: City, dt: number): void {
       p.y = Math.min(476, p.y + 12 * dt);
     }
   }
-  city.people = city.people.filter((p) => !(p.state === 'in' && city.t - p.since > 0.4) && !(p.state === 'off' && city.t - p.since > 5));
+  city.people = city.people.filter((p) => !(p.state === 'in' && city.t - p.since > IN_TIME) && !(p.state === 'off' && city.t - p.since > 5));
   city.buses = city.buses.filter((b) => b.x < WORLD + 60);
   city.limos = city.limos.filter((l) => l.x > -LIMO_W - 60);
 }
