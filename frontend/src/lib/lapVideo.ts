@@ -1,13 +1,16 @@
 import daysSound from '../assets/lap-days.aac?url';
 import phoneSound from '../assets/lap-phone.aac?url';
 import trailerSound from '../assets/lap-trailer.aac?url';
-import { createFilm, LAP_SECONDS, type Film } from './lapFilm';
-import { soundOf, type LapLook, type LapScript } from './lapScript';
+import daysLong from '../assets/lap-days-60.aac?url';
+import phoneLong from '../assets/lap-phone-60.aac?url';
+import trailerLong from '../assets/lap-trailer-60.aac?url';
+import { createFilm, type Film } from './lapFilm';
+import { soundOf, type LapScript } from './lapScript';
 import { aacPackets, mp4, type VideoChunk } from './mp4';
 
-const SOUND = { phone: phoneSound, trailer: trailerSound, days: daysSound };
-export const lapSound = async (look: LapLook) => {
-  const res = await fetch(SOUND[soundOf(look)]);
+const SOUND = { 35: { phone: phoneSound, trailer: trailerSound, days: daysSound }, 60: { phone: phoneLong, trailer: trailerLong, days: daysLong } };
+export const lapSound = async ({ look, seconds }: LapScript) => {
+  const res = await fetch(SOUND[seconds][soundOf(look)]);
   if (!res.ok) throw new Error('sound');
   return new Uint8Array(await res.arrayBuffer());
 };
@@ -35,7 +38,7 @@ export async function lapVideo(script: LapScript, onProgress: (part: number) => 
   }
   if (!size) throw new Error('no encoder');
   const { width, height, fps } = size;
-  const [sound] = await Promise.all([lapSound(script.look), lapFonts()]);
+  const [sound] = await Promise.all([lapSound(script), lapFonts()]);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -55,7 +58,7 @@ export async function lapVideo(script: LapScript, onProgress: (part: number) => 
     error: (e) => (broken = e),
   });
   encoder.configure({ codec: size.codec, width, height, bitrate: size.bitrate, framerate: fps, avc: { format: 'avc' } });
-  const total = LAP_SECONDS * fps;
+  const total = script.seconds * fps;
   try {
     for (let i = 0; i < total; i++) {
       if (stopped()) return null;

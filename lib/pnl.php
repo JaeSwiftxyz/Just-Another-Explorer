@@ -74,6 +74,28 @@ function price_near(array $prices, string $mint, int $time): ?float
     return $best[1] ?? null;
 }
 
+/** What one side of a trade was worth at the time, or null when any of it has no known price. */
+function pnl_usd(array $side, int $t, array $prices): ?float
+{
+    $sum = 0.0;
+    foreach ($side as $mint => $amount) {
+        $price = price_near($prices, (string) $mint, $t);
+        if ($price === null) {
+            return null;
+        }
+        $sum += $amount * $price;
+    }
+    return $sum;
+}
+
+/** Nobody swaps for half the value or less: sides that far apart are a pool or vault deposit, or a withdrawal. */
+function pnl_uneven(array $trade, array $prices): bool
+{
+    $in = pnl_usd($trade['in'], $trade['t'], $prices);
+    $out = pnl_usd($trade['out'], $trade['t'], $prices);
+    return $in !== null && $out !== null && max($in, $out) > 2 * min($in, $out);
+}
+
 /**
  * Average-cost profit and loss per token. Only units bought in the trades we can see have a known cost;
  * anything sold beyond those, or received for nothing, is flagged instead of guessed.
@@ -82,17 +104,7 @@ function price_near(array $prices, string $mint, int $time): ?float
 function pnl_book(array $trades, array $prices, array &$sales = []): array
 {
     $quote = fn($mint) => $mint === SOL_MINT || in_array($mint, PNL_DOLLARS, true);
-    $usd = function (array $side, int $t) use ($prices): ?float {
-        $sum = 0.0;
-        foreach ($side as $mint => $amount) {
-            $price = price_near($prices, (string) $mint, $t);
-            if ($price === null) {
-                return null;
-            }
-            $sum += $amount * $price;
-        }
-        return $sum;
-    };
+    $usd = fn(array $side, int $t) => pnl_usd($side, $t, $prices);
     $book = $since = [];
     foreach ($trades as $trade) {
         $tokens = [];
@@ -105,7 +117,7 @@ function pnl_book(array $trades, array $prices, array &$sales = []): array
         $isTrade = $trade['in'] !== [] && $trade['out'] !== [];
         // the side paid in SOL or dollars is worth exactly what it says; a token side needs a market price
         $value = null;
-        if ($isTrade) {
+        if ($isTrade && !pnl_uneven($trade, $prices)) {
             $order = $tokens['out'] === [] || $tokens['in'] !== [] ? ['out', 'in'] : ['in', 'out'];
             $value = $usd($trade[$order[0]], $trade['t']) ?? $usd($trade[$order[1]], $trade['t']);
         }
@@ -151,7 +163,7 @@ function pnl_sold(array $trades, array $prices): array
     $sold = [];
     foreach ($trades as $trade) {
         $tokens = array_filter($trade['out'], fn($mint) => !$quote($mint), ARRAY_FILTER_USE_KEY);
-        if ($trade['in'] === [] || count($trade['out']) !== 1 || $tokens === []) {
+        if ($trade['in'] === [] || count($trade['out']) !== 1 || $tokens === [] || pnl_uneven($trade, $prices)) {
             continue;
         }
         $mint = (string) array_key_first($tokens);

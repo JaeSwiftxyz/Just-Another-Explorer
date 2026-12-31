@@ -140,6 +140,15 @@ test('profit and loss uses average cost and admits what it cannot see', function
     assert_same([50.0, 75.0, 300.0, 25.0, false], [$row['units'], $row['cost'], $row['spent'], $row['realized'], $row['partial']]);
     $gift = pnl_book(wallet_trades([t_row(9000, [T_BONK => -10, API_USDC => 40.0]), t_row(8000, [T_BONK => 10])], I_ME), []);
     assert_same([0.0, true], [$gift[T_BONK]['realized'], $gift[T_BONK]['partial']], 'a received token has no known cost');
+    $vault = [
+        ['t' => 1000, 'in' => [T_BONK => 100.0], 'out' => [API_USDC => 1000.0]],
+        ['t' => 2000, 'in' => ['share' => 1.0], 'out' => [T_BONK => 100.0]],
+    ];
+    $worth = [T_BONK => [2000 => 10.0], 'share' => [2000 => 3.0]];
+    $sales = [];
+    $row = pnl_book($vault, $worth, $sales)[T_BONK];
+    assert_same([0.0, true, []], [$row['realized'], $row['partial'], $sales], 'a deposit worth $1,000 that hands back $3 is not a sale');
+    assert_same([], pnl_sold($vault, $worth));
 
     $rpc = fn(string $m, array $p) => api_ok(['value' => ($p[1]['programId'] ?? '') !== T_SPL ? [] : [['account' => ['data' => ['parsed' => ['info' => ['mint' => T_BONK, 'tokenAmount' => ['amount' => '50000000', 'decimals' => 6]]]]]]]]);
     $past = fn(string $url) => ['coins' => ['solana:' . SOL_MINT => ['prices' => [['timestamp' => 2000, 'price' => 100.0], ['timestamp' => 4000, 'price' => 150.0]]]]];

@@ -6,11 +6,11 @@ import { fork, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { shortId } from '../frontend/src/lib/format.ts';
-import { createFilm, LAP_SECONDS } from '../frontend/src/lib/lapFilm.ts';
+import { createFilm } from '../frontend/src/lib/lapFilm.ts';
 import { lapScript, POSTER, soundOf } from '../frontend/src/lib/lapScript.ts';
 
 const WIDTH = 1280, HEIGHT = 720, FPS = 30, BLUR = 3;
-const CUTS = [0, 18, 26.5, LAP_SECONDS]; // one process each; the calm opening draws faster, so its part is longer
+const CUTS = { 35: [0, 18, 26.5, 35], 60: [0, 20, 33, 46, 60] }; // one process each; the calm opening draws faster, so its part is longer
 const KEEP_BYTES = 20e9;
 const SITE = process.env.SITE ?? 'https://justanotherexplorer.com';
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -27,18 +27,18 @@ function painter(work) {
   if (!script) throw new Error('not enough history');
   const canvas = createCanvas(WIDTH, HEIGHT), ctx = canvas.getContext('2d', { alpha: false });
   const film = createFilm(WIDTH / 1920, false); // the server has no emoji font
-  return { canvas, look, draw: (time) => film(ctx, script, time, BLUR) };
+  return { canvas, look, seconds: script.seconds, draw: (time) => film(ctx, script, time, BLUR) };
 }
 
 const ended = (child, what) => new Promise((done, fail) => child.on('error', fail).on('close', (code) => (code === 0 ? done() : fail(new Error(`${what} ended with ${code}`)))));
 const ffmpeg = (args, stdin = 'ignore') => spawn('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: [stdin, 'inherit', 'inherit'] });
 
 async function part(work, k) {
-  const { canvas, draw } = painter(work);
+  const { canvas, seconds, draw } = painter(work), cuts = CUTS[seconds];
   const out = ffmpeg(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', `${FPS}`, '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', '4M', '-bufsize', '8M', '-pix_fmt', 'yuv420p', `${work}/part-${k}.mp4`], 'pipe');
   const done = ended(out, 'ffmpeg');
-  for (let i = CUTS[k] * FPS; i < CUTS[k + 1] * FPS; i++) {
+  for (let i = cuts[k] * FPS; i < cuts[k + 1] * FPS; i++) {
     draw(i / FPS);
     if (!out.stdin.write(Buffer.from(canvas.data()))) await Promise.race([new Promise((drained) => out.stdin.once('drain', drained)), done]);
   }
@@ -62,13 +62,13 @@ async function make(clips, name) {
   if (!films[slug]) throw new Error('not a film');
   const work = `${clips}/work`;
   writeFileSync(`${work}/job.json`, JSON.stringify({ slug, id, facts: await readFacts(id) }));
-  const { canvas, look, draw } = painter(work);
+  const { canvas, look, seconds, draw } = painter(work);
   draw(POSTER[look]);
   writeFileSync(`${work}/still.jpg`, canvas.toBuffer('image/jpeg', 85));
-  const parts = CUTS.slice(1).map((_, k) => k);
+  const parts = CUTS[seconds].slice(1).map((_, k) => k);
   await Promise.all(parts.map((k) => ended(fork(fileURLToPath(import.meta.url), ['--part', work, `${k}`], { timeout: 180_000 }), `part ${k}`)));
   writeFileSync(`${work}/parts.txt`, parts.map((k) => `file part-${k}.mp4\n`).join(''));
-  await ended(ffmpeg(['-f', 'concat', '-i', `${work}/parts.txt`, '-i', here(`../frontend/src/assets/lap-${soundOf(look)}.aac`), '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', `${LAP_SECONDS}`, '-movflags', '+faststart', `${work}/film.mp4`]), 'joining');
+  await ended(ffmpeg(['-f', 'concat', '-i', `${work}/parts.txt`, '-i', here(`../frontend/src/assets/lap-${soundOf(look)}${seconds === 60 ? '-60' : ''}.aac`), '-map', '0:v', '-map', '1:a', '-c', 'copy', '-t', `${seconds}`, '-movflags', '+faststart', `${work}/film.mp4`]), 'joining');
   renameSync(`${work}/still.jpg`, `${clips}/${name}.jpg`);
   renameSync(`${work}/film.mp4`, `${clips}/${name}.mp4`); // last, because this one says it is ready
 }

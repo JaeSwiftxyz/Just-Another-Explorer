@@ -57,7 +57,7 @@ function api_rpc_error(string $error): array
     return $error === 'rate-limited' ? api_error(429, 'rate-limited') : api_error(502, 'offline');
 }
 
-function api_jup_get(string $url, int $ttl): ?array
+function api_jup_get(string $url, int $ttl, array $codes = [200]): ?array
 {
     $dir = rpc_cache_dir();
     $file = $dir . '/http-' . sha1($url) . '.json';
@@ -75,7 +75,7 @@ function api_jup_get(string $url, int $ttl): ?array
         CURLOPT_USERAGENT => USER_AGENT,
     ]);
     $raw = curl_exec($handle);
-    if (curl_errno($handle) !== 0 || (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE) !== 200) {
+    if (curl_errno($handle) !== 0 || !in_array((int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE), $codes, true)) {
         return null;
     }
     $decoded = json_decode((string) $raw, true);

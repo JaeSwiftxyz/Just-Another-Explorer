@@ -16,8 +16,8 @@ const SEO_READERS = ['Twitterbot', 'facebookexternalhit', 'LinkedInBot', 'Slackb
 
 /** Films and receipts belong to one wallet or payment, so they have a title but no place in search. */
 const SEO_EXTRAS = [
-    'victory-lap' => ['Victory lap', 'The best moments of a Solana wallet, turned into a 35 second film.'],
-    'walk-of-shame' => ['Walk of shame', 'The worst moments of a Solana wallet, turned into a 35 second film.'],
+    'victory-lap' => ['Victory lap', 'The best moments of a Solana wallet, turned into a short film.'],
+    'walk-of-shame' => ['Walk of shame', 'The worst moments of a Solana wallet, turned into a short film.'],
     'receipt' => ['Payment receipt', 'A printable receipt for a Solana payment, checked against the blockchain.'],
 ];
 
@@ -35,7 +35,7 @@ function seo_film(string $path): ?array
     $films ??= json_decode((string) file_get_contents(__DIR__ . '/films.json'), true);
     [, $page, $slug, $id] = array_pad(explode('/', $path), 4, '');
     $film = $page === 'video' && sol_detect($id)['type'] === 'address' ? $films[$slug] ?? null : null;
-    return $film === null ? null : [$film['name'] . ': ' . sol_short($id), $film['line'] . ' A 35 second video of a Solana wallet’s ' . ($film['mode'] === 'hype' ? 'best' : 'worst') . ' moments.'];
+    return $film === null ? null : [$film['name'] . ': ' . sol_short($id), $film['line'] . ' A short video of a Solana wallet’s ' . ($film['mode'] === 'hype' ? 'best' : 'worst') . ' moments.'];
 }
 
 function seo_path(string $uri): string

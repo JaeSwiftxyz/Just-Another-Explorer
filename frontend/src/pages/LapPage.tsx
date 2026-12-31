@@ -14,7 +14,7 @@ export default function LapPage({ mode }: { mode: LapMode }) {
   const look = LOOKS.find((l) => l === params.get('style')) ?? LOOKS[0];
   const lap = useLap(id);
   const title = mode === 'hype' ? 'Victory lap' : 'Walk of shame';
-  usePageMeta(`${title} ${shortId(id)} · Just Another Explorer`, `The ${mode === 'hype' ? 'best' : 'worst'} moments of a Solana wallet, turned into a 35 second film.`);
+  usePageMeta(`${title} ${shortId(id)} · Just Another Explorer`, `The ${mode === 'hype' ? 'best' : 'worst'} moments of a Solana wallet, turned into a short film.`);
   if (lap.error) return <PageTransition><ErrorPanel error={lap.error} onRetry={lap.retry} /></PageTransition>;
   return (
     <PageTransition>
@@ -22,7 +22,7 @@ export default function LapPage({ mode }: { mode: LapMode }) {
         <div>
           <h1>{title}</h1>
           <p className="muted">
-            {mode === 'hype' ? 'The best moments of' : 'The worst moments of'} <span className="mono">{lap.facts?.name || shortId(id)}</span>, in 35 seconds. It flashes a lot, and it has sound.
+            {mode === 'hype' ? 'The best moments of' : 'The worst moments of'} <span className="mono">{lap.facts?.name || shortId(id)}</span>, cut to music. It flashes a lot, and it has sound.
           </p>
         </div>
         <Link to={`/address/${id}`} className="button">

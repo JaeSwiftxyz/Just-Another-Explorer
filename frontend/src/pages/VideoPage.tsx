@@ -51,7 +51,7 @@ export default function VideoPage() {
   return (
     <PageTransition>
       <h1>{PAGES['/video'].heading}</h1>
-      <p className="muted swap-intro">Any Solana wallet, turned into a 35 second video. The good, or the bad. They flash a lot, and they have sound.</p>
+      <p className="muted swap-intro">Any Solana wallet, turned into a video of up to a minute. The good, or the bad. They flash a lot, and they have sound.</p>
       <form className="neu-raised card compare-form video-form" onSubmit={(e) => void submit(e)}>
         <label>
           <span className="label">Whose wallet?</span>

@@ -3,9 +3,12 @@ import type { LapScript, Moment } from './lapScript';
 
 /** Draws the Victory Lap and Walk of Shame films: one 1920x1080 frame for any moment, needing only a canvas and the fonts. */
 
-export const LAP_SECONDS = 35;
-/** The drop is at 20 s and a bar lasts 2.5 s. The sound files skip four bars at 27.5 s, so the beat rests from 29 to 31 s and the song fades out by itself. */
+/** The drop is at 20 s and a bar lasts 2.5 s. The sound files skip four bars at 27.5 s, so the beat rests from 29 to 31 s and the song fades out by itself.
+    These are the times of the 35 second film. The long one plays the same bars and the same ending, in the order of SHOTS. */
 const DROP = 20, BARS = [DROP, 22.5, 25], CHECK = 27.5, PRINT = 28.97, STAMP = 30.22, TEAR = 30.96, LAND = 32.52;
+/** The 13 bars of the 60 second film after the drop: each moment, then its proof. The song stops dead in the tenth, which is what the hush is for. */
+const SHOTS: ['main' | 'proof' | 'hush', number][] = [['main', 0], ['proof', 0], ['main', 1], ['proof', 1], ['main', 2], ['proof', 2], ['main', 3], ['proof', 3], ['main', 4], ['hush', 4], ['proof', 4], ['main', 5], ['proof', 5]];
+const MORE = 25; // how much later the long film's ending starts
 /** Where the beats fall inside a bar. The last two carry each bar's big line. */
 const ON = [0, 0.34, 0.65, 0.96, 1.28], BIG = 1.59, SMALL = 1.9;
 export type Film = (ctx: CanvasRenderingContext2D, script: LapScript, time: number, blur?: number) => void;
@@ -69,9 +72,11 @@ export function createFilm(scale = 1, emojis = true): Film {
   }
 
   function history(k: number, D: LapScript) { // the days filling in; a young wallet's few days are drawn big enough to see
-    const n = D.days.length; if (n >= 200) return days(k, D, (i) => (i / CELLS) * 0.9, 0.9);
-    const cols = Math.ceil(Math.sqrt(n * 2)), rows = Math.ceil(n / cols), z = Math.min(1760 / cols, 800 / rows, 300), max = Math.sqrt(Math.max(...D.days));
-    D.days.forEach((v, i) => { const s = z * 0.86 * back(clamp((k - (i / n) * 0.75) * 6)); if (s > 0) box(960 + ((i % cols) - (cols - 1) / 2) * z - s / 2, 500 + (Math.floor(i / cols) - (rows - 1) / 2) * z - s / 2, s, s, s * 0.2, v ? rgba(D.accent, 0.3 + 0.65 * (Math.sqrt(v) / max)) : 'rgba(255,255,255,.07)'); });
+    if (D.days.length >= 200) days(k, D, (i) => (i / CELLS) * 0.9, 0.9); else squares(k, D);
+  }
+  function squares(k: number, D: LapScript, mark?: [number, number]) { // a marked stretch stands out from the rest
+    const n = D.days.length, cols = Math.ceil(Math.sqrt(n * 2)), rows = Math.ceil(n / cols), z = Math.min(1760 / cols, 800 / rows, 300), max = Math.sqrt(Math.max(...D.days));
+    D.days.forEach((v, i) => { const s = z * 0.86 * back(clamp((k - (i / n) * 0.75) * 6)); if (s > 0) box(960 + ((i % cols) - (cols - 1) / 2) * z - s / 2, 500 + (Math.floor(i / cols) - (rows - 1) / 2) * z - s / 2, s, s, s * 0.2, mark && i >= mark[0] && i < mark[0] + mark[1] ? (v ? D.accent : 'rgba(255,255,255,.6)') : v ? rgba(D.accent, mark ? 0.2 : 0.3 + 0.65 * (Math.sqrt(v) / max)) : 'rgba(255,255,255,.07)'); });
   }
 
   /* ── before the drop ── */
@@ -143,6 +148,27 @@ export function createFilm(scale = 1, emojis = true): Film {
     else if (M.steps) steps(M.steps, k, D.accent, 0.6);
     else history(k, D);
   }
+  /* ── the long film: a closer look at what each story was made from ── */
+  function evidence(M: Moment, k: number, D: LapScript) {
+    if (M.kind === 'stack') c.translate(0, 45 * k); // the whole wall of cards fits here
+    if (M.kind !== 'tally' || M.steps) return picture(M, k, D);
+    if (M.week) { const max = Math.max(...M.week, 1); M.week.forEach((v, i) => { const h = 760 * (v / max) * back(clamp(k * 2.4 - i * 0.16)), x = 110 + i * 246; box(x, 900 - h, 214, h, 18, v === max ? D.accent : rgba(D.accent, 0.35)); say('SMTWTFS'[i], x + 107, 985, 92, '#fff', { align: 'center' }); }); return; }
+    if (M.share !== undefined) { const lit = clamp(Math.round(M.share * 200), M.share > 0 ? 1 : 0, M.share < 1 ? 199 : 200), rank = scatter(); for (let i = 0; i < 200; i++) { const z = 74 * back(clamp(k * 5 - (i / 200) * 3)); if (z > 0) box(98 + (i % 20) * 91 - z / 2, 130 + Math.floor(i / 20) * 91 - z / 2, z, z, z / 2, rank[i] < lit ? D.accent : 'rgba(255,255,255,.13)'); } return; }
+    if (M.mark) squares(k, D, M.mark); else history(k, D);
+  }
+  let ranks: number[] | null = null;
+  const scatter = () => (ranks ??= Array.from({ length: 200 }, (_, i) => i).sort((x, y) => rnd(x, 41) - rnd(y, 41)).reduce((r: number[], cell, place) => ((r[cell] = place), r), []));
+  function proof(t: number, n: number, M: Moment, D: LapScript) {
+    const S = extra(D), q = t - DROP, k = out(p(q, 0, 0.35)), z = mix(1.12, 0.88, k) * (1 + q * 0.014), [a, b] = M.proof;
+    if (S) S.back(t, D); else if (D.look === 'days') city(t, D, 3); else beams(t, D.accent); veil(0.5);
+    c.save(); c.translate(960, 458); c.rotate((n % 2 ? 1 : -1) * 0.014 * (3 - 2 * k)); c.scale(z, z); raised(-632, -361, 1264, 722, 34, rgba(D.accent, 0.9)); c.beginPath(); c.roundRect(-620, -349, 1240, 698, 24); c.clip(); c.translate(-620, -349); c.scale(1240 / W, 1240 / W); c.fillStyle = '#0b0d14'; c.fillRect(0, 0, W, H); evidence(M, p(q, 0.12, 1.4), D); c.restore();
+    if (S?.caption) S.caption(t, DROP + ON[2], a, b, D); else { slam(a, t, DROP + ON[2], 960, 850, fit(a, 1500, 92), '#fff', { align: 'center', from: 1.3 }); if (q >= BIG) say(b, 960, 928, fit(b, 1400, 54), D.accent, { align: 'center' }); }
+    if (D.look === 'phone') bezel(); if (D.look === 'trailer') bars(); S?.over?.(t, D);
+  }
+  function hush(t: number, D: LapScript) { // three words, then the music stops and so does the film
+    const q = t - CHECK; if (q < 1.25) return shout(t, ['OK.', 'PROVE', 'IT.'], D);
+    c.fillStyle = '#040506'; c.fillRect(0, 0, W, H); if (q > 1.6) say(D.mode === 'hype' ? 'fine.' : 'you asked.', 960, 540, 64, 'rgba(255,255,255,.75)', { ...MONO, align: 'center' });
+  }
   // how a story opens, on the first two beats, and the line it ends on
   const setup = (M: Moment): [string, string][] => M.kind === 'flip' ? [[M.a, M.as], [M.b, M.bs]] : M.kind === 'streak' ? [[M.letter === 'W' ? 'WIN.' : 'LOSS.', ''], ['AGAIN.', '']] : M.kind === 'stack' ? [[`${M.word}.`, ''], [M.count > 1 ? 'AGAIN.' : 'ONCE.', '']] : [[M.word, ''], [M.small, '']];
   const claim = (M: Moment): [string, string] => M.kind === 'flip' ? [M.big, M.small] : M.kind === 'streak' ? [`${M.count} ${M.word}`, M.big] : M.kind === 'stack' ? [M.word, M.big] : [M.n, `${M.word}.`];
@@ -178,14 +204,15 @@ export function createFilm(scale = 1, emojis = true): Film {
       if (q < ON[2]) { bigNote(one[1] || 'Wallet', one[0], t, s, mix(540, 300, out(p(q, ON[1], 0.2))), -0.035, D); bigNote(two[1] || 'Wallet', two[0], t, s + ON[1], 760, 0.03, D); }
       else { const z = mix(1.5, 1, out(p(q, ON[2], 0.35))); c.save(); c.translate(960, 540); c.scale(z, z); c.translate(-960, -540); picture(M, p(q, ON[2], 0.74), D); c.restore(); }
     } else if (bar === 1) { // the group chat finds out
-      const lines = hype ? ['wait', 'WAIT', 'how', 'HOW???', 'watch this'] : ['bro', 'BRO', 'what happened', 'WHAT HAPPENED', 'so basically']; beams(t, '#5b6b8c'); const up = ON.slice(1).reduce((n, d) => n + out(p(q, d, 0.16)), 0);
+      const lines = D.round ? (hype ? ['screenshot', 'SCREENSHOT', 'who taught you', 'WHO TAUGHT YOU', 'nobody'] : ['again?', 'AGAIN???', 'who told you to', 'WHO', 'me']) : hype ? ['wait', 'WAIT', 'how', 'HOW???', 'watch this'] : ['bro', 'BRO', 'what happened', 'WHAT HAPPENED', 'so basically']; beams(t, '#5b6b8c'); const up = ON.slice(1).reduce((n, d) => n + out(p(q, d, 0.16)), 0);
       lines.forEach((l, i) => bubble(l, i === 4, 540 + (i - up) * 245 + Math.min(up, 1.5) * 170, t, s + ON[i], D));
-    } else { // Mama rings
+    } else { // Mama rings, and later the boss
+      const who = D.round ? 'Boss' : 'Mama ❤️';
       const ring = q < ON[3] ? Math.sin(t * 95) * 13 * Math.exp(-(q - ON[beat(q)]) * 5) : 0, no = q >= ON[3]; c.fillStyle = no ? '#12151c' : '#3b1d2b'; c.fillRect(0, 0, W, H);
       if (!no) for (let i = 0; i < 4; i++) { const k = (q * 1.5 + i / 4) % 1; c.strokeStyle = `rgba(255,143,171,${(1 - k) * 0.5})`; c.lineWidth = 14; c.beginPath(); c.arc(960, 340, 170 + k * 900, 0, TAU); c.stroke(); }
-      c.save(); c.translate(ring, 0); c.fillStyle = no ? '#5a5f6b' : '#ff8fab'; c.beginPath(); c.arc(960, 340, 178, 0, TAU); c.fill(); say('M', 960, 346, 210, INK, { ...jak, align: 'center' }); slam('Mama ❤️', t, s, 960, 640, 190, '#fff', { ...jak, align: 'center', from: 1.5 }); say(no ? 'Call declined' : 'is calling…', 960, 790, 78, no ? '#ff5b6e' : '#ffd3de', { ...jak, align: 'center' });
+      c.save(); c.translate(ring, 0); c.fillStyle = no ? '#5a5f6b' : '#ff8fab'; c.beginPath(); c.arc(960, 340, 178, 0, TAU); c.fill(); say(who[0], 960, 346, 210, INK, { ...jak, align: 'center' }); slam(who, t, s, 960, 640, 190, '#fff', { ...jak, align: 'center', from: 1.5 }); say(no ? 'Call declined' : 'is calling…', 960, 790, 78, no ? '#ff5b6e' : '#ffd3de', { ...jak, align: 'center' });
       if (!no) for (const [x, col] of [[560, '#ff3b4e'], [1360, '#34d058']] as const) { const press = col === '#ff3b4e' && q > ON[2] ? 1 - 0.18 * Math.sin(p(q, ON[2], 0.31) * Math.PI) : 1; c.fillStyle = col; c.beginPath(); c.arc(x, 930, 92 * press, 0, TAU); c.fill(); c.save(); c.translate(x, 930); if (x < 960) c.rotate(2.36); c.strokeStyle = '#fff'; c.lineWidth = 20; c.lineCap = 'round'; c.beginPath(); c.arc(16, -16, 52, 1.75, 2.95); c.stroke(); c.restore(); }
-      else if (q >= ON[4]) slam(hype ? 'busy winning' : 'not now mama', t, s + ON[4], 960, 935, 130, '#fff', { ...jak, align: 'center', from: 1.5 }); c.restore();
+      else if (q >= ON[4]) slam(D.round ? (hype ? 'i work here now' : 'also not now') : hype ? 'busy winning' : 'not now mama', t, s + ON[4], 960, 935, 130, '#fff', { ...jak, align: 'center', from: 1.5 }); c.restore();
     }
     bezel();
   }
@@ -198,9 +225,9 @@ export function createFilm(scale = 1, emojis = true): Film {
     if (bar === 0) { const N = D.moments[i % 3], z = 1.25 + k * 0.5; beams(t, D.accent, i === 0); c.save(); c.translate(960, 540); c.rotate([-0.05, 0.06, -0.09, 0.04, -0.06][i]); c.scale(z, z); c.translate(-960, -540); if (i) picture(N, 0.45 + k * 1.6, D); c.restore(); if (i) veil(0.4); const [n, l] = i ? D.hits[i] : [setup(M)[0][0], setup(M)[0][1]]; slam(n, t, s + ON[i], 960, l ? 480 : 540, fit(n, 1560, 460), i ? '#fff' : INK, { align: 'center', from: 1.45 }); if (l) say(l, 960, 800, fit(l, 1300, 110), i ? D.accent : INK, { align: 'center' }); }
     else if (bar === 1) { // five beats, five stars
       const got = hype ? 5 : 1; beams(t, D.accent); veil(0.35); for (let j = 0; j < 5; j++) { const at = s + ON[j]; if (t < at) continue; const lit = j < got, z = mix(2.4, 1, out(p(t, at, 0.25))) * (q >= BIG ? 0.62 : 1), y = mix(540, 280, out(p(q, BIG, 0.2))); star(960 + (j - 2) * (q >= BIG ? 215 : 340), y, 145 * z, lit ? (hype ? '#ffd23f' : D.accent) : null, lit ? (hype ? '#ffd23f' : D.accent) : 'rgba(255,255,255,.35)'); }
-      if (q >= BIG) { const [a, b] = claim(M), l = `“${a} ${b}”`, two = l.length > 20 ? [`“${a}`, `${b}”`] : [l], z = Math.min(...two.map((x) => fit(x, 1600, 210))); two.forEach((x, j) => slam(x, t, s + BIG, 960, (two.length > 1 ? 500 : 590) + j * z * 1.02, z, '#fff', { align: 'center', from: 1.7 })); slam(hype ? '— THE GROUP CHAT' : '— MAMA', t, s + SMALL, 960, 870, 92, D.accent, { align: 'center', from: 1.3 }); }
+      if (q >= BIG) { const [a, b] = claim(M), l = `“${a} ${b}”`, two = l.length > 20 ? [`“${a}`, `${b}”`] : [l], z = Math.min(...two.map((x) => fit(x, 1600, 210))); two.forEach((x, j) => slam(x, t, s + BIG, 960, (two.length > 1 ? 500 : 590) + j * z * 1.02, z, '#fff', { align: 'center', from: 1.7 })); slam(D.round ? (hype ? '— YOUR EX, SADLY' : '— YOUR BOSS') : hype ? '— THE GROUP CHAT' : '— MAMA', t, s + SMALL, 960, 870, 92, D.accent, { align: 'center', from: 1.3 }); }
     } else { // the cast
-      const rows: [string, string][] = [['STARRING', D.name], ['WITH', D.hits[0].join(' ')], ['ALSO', D.hits[1].join(' ')], ['AND', hype ? 'NO STUNT DOUBLES' : 'NO ADULT SUPERVISION'], ['INTRODUCING', hype ? 'THE GROUP CHAT' : 'CONSEQUENCES']]; beams(t, D.accent, i % 2 === 1); const [a, b] = rows[i], ink = i % 2 ? INK : '#fff'; say(a, 960, 300, 92, i % 2 ? INK : D.accent, { align: 'center' }); slam(b, t, s + ON[i], 960, 570, fit(b, 1640, 380), ink, { align: 'center', from: 1.4 });
+      const rows: [string, string][] = [[D.round ? 'DIRECTED BY' : 'STARRING', D.name], ['WITH', D.hits[0].join(' ')], ['ALSO', D.hits[1].join(' ')], ...(D.round ? [['CATERING', hype ? 'MAMA' : 'MAMA, WORRIED'], ['BASED ON', hype ? 'PURE INSTINCT' : 'NO PLAN AT ALL']] : [['AND', hype ? 'NO STUNT DOUBLES' : 'NO ADULT SUPERVISION'], ['INTRODUCING', hype ? 'THE GROUP CHAT' : 'CONSEQUENCES']]) as [string, string][]]; beams(t, D.accent, i % 2 === 1); const [a, b] = rows[i], ink = i % 2 ? INK : '#fff'; say(a, 960, 300, 92, i % 2 ? INK : D.accent, { align: 'center' }); slam(b, t, s + ON[i], 960, 570, fit(b, 1640, 380), ink, { align: 'center', from: 1.4 });
     }
     bars();
   }
@@ -236,8 +263,12 @@ export function createFilm(scale = 1, emojis = true): Film {
     R.rows.forEach(([a, b], i) => { const y = 312 + i * 66; say(a, 50, y, 36, ink, mono); say(b, PW - 50, y, 40, ink, { ...mono, align: 'right' }); }); rule(698);
     say('TOTAL', 50, 768, 52, ink); say(R.total, PW - 50, 768, 62, ink, { align: 'right' }); for (let i = 0, x = 130; x < 660; i++) { const w = 3 + Math.floor(rnd(i, 8) * 9); if (i % 2 === 0) { c.fillStyle = '#d3cdbf'; c.fillRect(x, 850, w, 74); } x += w + 2; } say('justanotherexplorer.com', PW / 2, 956, 30, ink, { ...mono, align: 'center' }); c = was; sheetFor = D; return sheet;
   }
+  /** Three words, one a beat. */
+  function shout(t: number, w: string[], D: LapScript) {
+    const S = extra(D), i = Math.min(2, beat(t - CHECK)), at = CHECK + ON[i], ink = ['#fff', INK, D.accent][i]; if (S && i !== 1) { S.back(t, D); veil(0.6); } else beams(t, D.accent, i === 1); if (D.look === 'days') mosaic(w[i], t, at, 0, ink); else slam(w[i], t, at, 960, 540, fit(w[i], 1640, 620), ink, { align: 'center', from: 1.6 }); if (D.look === 'phone') bezel(); if (D.look === 'trailer') bars(); S?.over?.(t, D);
+  }
   function receipt(t: number, D: LapScript) {
-    if (t < PRINT) { const S = extra(D), w = S?.check(D.mode === 'hype') ?? ['CHECK', 'THE', 'RECEIPTS.'], i = Math.min(2, beat(t - CHECK)), at = CHECK + ON[i], ink = ['#fff', INK, D.accent][i]; if (S && i !== 1) { S.back(t, D); veil(0.6); } else beams(t, D.accent, i === 1); if (D.look === 'days') mosaic(w[i], t, at, 0, ink); else slam(w[i], t, at, 960, 540, fit(w[i], 1640, 620), ink, { align: 'center', from: 1.6 }); if (D.look === 'phone') bezel(); if (D.look === 'trailer') bars(); S?.over?.(t, D); return; }
+    if (t < PRINT) return shout(t, extra(D)?.check(D.mode === 'hype') ?? ['CHECK', 'THE', 'RECEIPTS.'], D);
     const torn = Math.max(0, t - TEAR), P = paper(D), LINES = 20, n = p(t, PRINT, 0.92) * LINES, line = Math.min(LINES, Math.floor(n) + out(clamp((n % 1) * 1.7))), fed = 0.1 + (0.9 * line) / LINES, z = mix(1.75, 0.95, io(p(t, PRINT + 0.28, 0.62)));
     if (!torn) { c.fillStyle = '#050607'; c.fillRect(0, 0, W, H); const g = c.createRadialGradient(960, 300, 0, 960, 300, 900); g.addColorStop(0, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
     c.save(); c.translate(960, 80); c.scale(z, z); c.translate(-960, -80 + mix(110, 0, io(p(t, PRINT + 0.28, 0.62)))); const shiver = t < PRINT + 0.92 ? Math.sin(t * 260) * 2.2 : 0, up = inn(p(t, TEAR, 0.42)), fall = inn(p(t, TEAR, 0.3));
@@ -270,6 +301,18 @@ export function createFilm(scale = 1, emojis = true): Film {
   const LOOK = {
     phone: { opening: phoneOpening, main: phoneMain }, trailer: { opening: trailerOpening, main: trailerMain }, days: { opening: daysOpening, main: daysMain }, ...more,
   };
+  const rounds = new WeakMap<LapScript, LapScript[]>();
+  /** The long film's shots are drawn at the times they have in the short one, so every hit, shake and cut still lands on its beat. */
+  function place(time: number, D: LapScript): { t: number; D: LapScript; shot?: (t: number) => void } {
+    if (D.seconds === 35 || time < DROP) return { t: time, D };
+    if (time >= CHECK + MORE) return { t: time - MORE, D };
+    const bar = Math.floor((time - DROP) / 2.5), q = time - DROP - bar * 2.5, [kind, n] = SHOTS[bar];
+    if (!rounds.has(D)) rounds.set(D, [0, 1].map((round) => ({ ...D, round, moments: D.moments.slice(round * 3, round * 3 + 3), hits: D.hits.slice(round * 5, round * 5 + 5) })));
+    const part = rounds.get(D)![Math.floor(n / 3)];
+    if (kind === 'main') return { t: BARS[n % 3] + q, D: part };
+    if (kind === 'hush') return { t: CHECK + q, D: part, shot: (t) => hush(t, part) };
+    return { t: DROP + q, D: part, shot: (t) => proof(t, n, D.moments[n], part) };
+  }
   function scene(t: number, D: LapScript) {
     const { opening, main } = LOOK[D.look], bar = Math.floor((t - DROP) / 2.5);
     if (t < DROP) opening(t, D);
@@ -280,14 +323,15 @@ export function createFilm(scale = 1, emojis = true): Film {
   spare.forEach((s) => s.scale(scale, scale));
   const SHUTTER = 1 / 120;
   // each frame is a few moments averaged, which is real motion blur
-  return (ctx, D, time, blur = 3) => {
+  return (ctx, script, moment, blur = 3) => {
+    const { t: time, D, shot } = place(moment, script);
     ctx.save(); ctx.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
     const [a, b, d] = spare; let split = 0; now = time; HITS.forEach(([h, , s]) => { if (time >= h && time < h + 0.4) split = Math.max(split, s * Math.exp((h - time) * 15)); });
     if (time < 19.9) blur = 1; // the slow opening has nothing to smear, and phones need the rest
     for (let n = 0; n < blur; n++) {
-      const t = clamp(time + (n / blur) * SHUTTER, 0, LAP_SECONDS - 1e-4); if (n && CUTS.some((h) => h > time && h <= t)) continue; // a cut never smears into the next shot
+      const t = clamp(time + (n / blur) * SHUTTER, 0, 35 - 1e-4); if (n && CUTS.some((h) => h > time && h <= t)) continue; // a cut never smears into the next shot
       c = a; c.globalAlpha = 1; let x = 0, y = 0, r = 0, punch = 0; HITS.forEach(([h, s], i) => { const q = t - h; if (q < 0 || q > 0.6) return; const k = Math.exp(-q * 13); x += s * k * Math.cos(q * 92 + i * 1.9); y += s * k * 0.8 * Math.sin(q * 81 + i * 2.7 + 1); r += s * 0.0003 * k * Math.cos(q * 60 + i); punch += s * 0.0016 * Math.exp(-q * 9); });
-      c.fillStyle = INK; c.fillRect(0, 0, W, H); c.save(); c.translate(960 + x, 540 + y); c.rotate(r); c.scale(1.012 + punch, 1.012 + punch); c.translate(-960, -540); scene(t, D); c.restore(); b.globalAlpha = 1 / (n + 1); b.drawImage(a.canvas, 0, 0, W, H);
+      c.fillStyle = INK; c.fillRect(0, 0, W, H); c.save(); c.translate(960 + x, 540 + y); c.rotate(r); c.scale(1.012 + punch, 1.012 + punch); c.translate(-960, -540); if (shot) shot(t); else scene(t, D); c.restore(); b.globalAlpha = 1 / (n + 1); b.drawImage(a.canvas, 0, 0, W, H);
     }
     b.globalAlpha = 1; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (split > 0.6) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ([['#ff0000', split], ['#00ff00', 0], ['#0000ff', -split]] as const).forEach(([col, dx]) => { d.globalCompositeOperation = 'source-over'; d.drawImage(b.canvas, dx, 0, W, H); d.globalCompositeOperation = 'multiply'; d.fillStyle = col; d.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(d.canvas, 0, 0, W, H); }); ctx.globalCompositeOperation = 'source-over'; } else ctx.drawImage(b.canvas, 0, 0, W, H);

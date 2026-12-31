@@ -9,11 +9,19 @@ declare(strict_types=1);
 
 const LAP_TXS = 20000;
 const LAP_PAGE = 200;
-const LAP_PERPS = 6000;
+const LAP_PERPS = 6000; // from each app
 const LAP_STEP_S = 6.0;
 const LAP_TTL = 43200;
 const LAP_DAYS = 448; // squares on screen
-const LAP_PERPS_API = 'https://perps-api.jup.ag/v1/trades?walletAddress=';
+const LAP_RETRY = 600; // how long facts are kept when a perps app did not answer
+const LAP_PATIENCE = 10; // seconds to keep asking a perps app that is busy
+const LAP_JUPITER = 'https://perps-api.jup.ag/v1/trades?walletAddress=';
+const LAP_PHOENIX = 'https://perp-api.phoenix.trade/v1/trader/';
+const LAP_PACIFICA = 'https://api.pacifica.fi/api/v1/';
+const LAP_START = [
+    'stage' => 'history', 'next' => '', 'count' => 0, 'failed' => 0, 'fees' => 0, 'days' => [], 'trades' => [],
+    'perps' => [], 'perps_app' => 0, 'perps_at' => 0, 'perps_next' => '', 'perps_read' => true, 'perps_missed' => false, 'perps_since' => 0,
+];
 
 /** Adds one page of transactions to the running totals. Only token moves are kept whole. */
 function lap_read(array $state, array $txs, string $id): array
@@ -32,7 +40,9 @@ function lap_read(array $state, array $txs, string $id): array
             continue;
         }
         $row = past_row($tx, $id);
-        $side = fn(string $s) => array_map(floatval(...), array_column(array_map(fn($m) => [$m['token']['mint'], $m['amount']], $row[$s]), 1, 0));
+        // what cannot be divided is an NFT or a liquidity position, not a coin
+        $whole = array_column(array_filter([...$tx['meta']['preTokenBalances'] ?? [], ...$tx['meta']['postTokenBalances'] ?? []], fn($b) => ($b['uiTokenAmount']['decimals'] ?? null) === 0), 'mint', 'mint');
+        $side = fn(string $s) => array_diff_key(array_map(floatval(...), array_column(array_map(fn($m) => [$m['token']['mint'], $m['amount']], $row[$s]), 1, 0)), $whole);
         $trade = ['t' => $t, 'in' => $side('in'), 'out' => $side('out')];
         if (array_diff(array_map('strval', array_keys($trade['in'] + $trade['out'])), [SOL_MINT, ...PNL_DOLLARS]) !== []) {
             $state['trades'][] = $trade;
@@ -78,7 +88,7 @@ function lap_perps(array $rows): ?array
         'loss_day' => $lost > 0 && intdiv($losses[0]['t'], 86400) === intdiv(end($losses)['t'], 86400),
         'best_day' => $sums !== [] && max($sums) > 0 ? $day(array_search(max($sums), $sums, true)) : null,
         'worst_day' => $sums !== [] && min($sums) < 0 ? $day(array_search(min($sums), $sums, true)) : null,
-        'liquidations' => array_values(array_map(fn($r) => [$r['coin'], $r['side'], round(abs((float) $r['pnl']), 2)], array_filter($rows, fn($r) => $r['liquidated']))),
+        'liquidations' => array_values(array_map(fn($r) => [$r['coin'], $r['side'], round(abs((float) $r['pnl']), 2)], array_filter($rows, fn($r) => $r['liquidated'] && (float) $r['pnl'] <= 0))),
     ];
 }
 
@@ -89,6 +99,90 @@ function lap_perps_row(array $x): array
         'pnl' => ($x['action'] ?? '') === 'Decrease' && is_numeric($x['pnl'] ?? null) ? (float) $x['pnl'] : null,
         'coin' => explode('-', (string) ($x['positionName'] ?? '?'))[0], 'side' => (string) ($x['side'] ?? ''), 'liquidated' => ($x['orderType'] ?? '') === 'Liquidation',
     ];
+}
+
+function lap_phoenix_row(array $x): array
+{
+    [$before, $after, $moved] = [(float) ($x['baseLotsBefore'] ?? 0), (float) ($x['baseLotsAfter'] ?? 0), (float) ($x['baseLotsDelta'] ?? 0)];
+    $closes = $before * $moved < 0;
+    return [
+        't' => (int) strtotime((string) ($x['timestamp'] ?? '')), 'size' => abs($moved) * (float) ($x['price'] ?? 0), 'fee' => (float) ($x['fees'] ?? 0),
+        'pnl' => $closes ? (float) ($x['realizedPnl'] ?? 0) : null,
+        'coin' => (string) ($x['marketSymbol'] ?? '?'), 'side' => ($closes ? $before : $after) > 0 ? 'long' : 'short', 'liquidated' => $closes && ($x['tradeType'] ?? '') === 'liquidation',
+    ];
+}
+
+function lap_pacifica_row(array $x): array
+{
+    [$way, $side] = explode('_', (string) ($x['side'] ?? '')) + ['', ''];
+    return [
+        't' => intdiv((int) ($x['created_at'] ?? 0), 1000), 'size' => (float) ($x['amount'] ?? 0) * (float) ($x['price'] ?? 0), 'fee' => (float) ($x['fee'] ?? 0),
+        'pnl' => $way === 'close' ? (float) ($x['pnl'] ?? 0) : null,
+        'coin' => (string) ($x['symbol'] ?? '?'), 'side' => $side, 'liquidated' => $way === 'close' && str_contains((string) ($x['cause'] ?? ''), 'liquidation'),
+    ];
+}
+
+/** Phoenix and Pacifica list every piece an order was filled in. The pieces are one trade, and one fall is one liquidation, however many orders it took. */
+function lap_perps_piece(array $perps, string $app, string $order, array $row): array
+{
+    $key = sha1(json_encode([$app, $row['coin'], $row['side'], $row['pnl'] !== null, $row['liquidated'] ? intdiv($row['t'], 3600) : $order]));
+    $had = $perps[$key] ?? null;
+    if ($had !== null) {
+        $row = ['size' => $had['size'] + $row['size'], 'fee' => $had['fee'] + $row['fee'], 'pnl' => $row['pnl'] === null ? null : $had['pnl'] + $row['pnl'], 't' => max($had['t'], $row['t'])] + $row;
+    }
+    $perps[$key] = $row;
+    return $perps;
+}
+
+/** Reads one more page of leveraged trades, from Jupiter, then Phoenix, then Pacifica, newest first. */
+function lap_perps_read(array $state, string $id, callable $http, int $now): array
+{
+    $before = $state;
+    $at = $state['perps_at'];
+    $cursor = $state['perps_next'] === '' ? '' : '&cursor=' . rawurlencode($state['perps_next']);
+    $next = '';
+    if ($state['perps_app'] === 0) {
+        $data = $http(LAP_JUPITER . rawurlencode($id) . "&start=$at&end=" . ($at + 100));
+        $rows = $data['dataList'] ?? null;
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            // pages shift when a trade lands while we read, so the same one can show up twice
+            $state['perps'][sha1(json_encode([$row['txHash'] ?? '', $row['action'] ?? '', $row['positionPubkey'] ?? '', $row['size'] ?? '', $row['pnl'] ?? '']))] = lap_perps_row($row);
+        }
+        $state['perps_at'] += 100;
+        $more = is_array($rows) && $rows !== [] && $state['perps_at'] < (int) ($data['count'] ?? 0);
+    } elseif ($state['perps_app'] === 1) {
+        $data = $http(LAP_PHOENIX . rawurlencode($id) . '/trades-history?limit=1000' . $cursor);
+        $rows = ($data['error'] ?? '') === 'User not found' ? [] : ($data['data'] ?? null);
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $state['perps'] = lap_perps_piece($state['perps'], 'phoenix', (string) ($row['orderSequenceNumber'] ?? $row['signature'] ?? $row['fillId'] ?? ''), lap_phoenix_row($row));
+        }
+        $state['perps_at'] += is_array($rows) ? count($rows) : 0;
+        $next = (string) ($data['nextCursor'] ?? '');
+        $more = ($data['hasMore'] ?? false) === true && $next !== '';
+    } else {
+        // its history can be read even when the owner has set the account to private, so ask first
+        $privacy = $at > 0 ? 'none' : ($http(LAP_PACIFICA . 'account/settings?account=' . rawurlencode($id))['data']['privacy_mode'] ?? null);
+        $data = $privacy === 'none' ? $http(LAP_PACIFICA . 'trades/history?limit=1000&account=' . rawurlencode($id) . $cursor) : null;
+        $rows = $privacy === null || $privacy === 'none' ? ($data['data'] ?? null) : [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $state['perps'] = lap_perps_piece($state['perps'], 'pacifica', (string) ($row['order_id'] ?? $row['created_at'] ?? ''), lap_pacifica_row($row));
+        }
+        $state['perps_at'] += is_array($rows) ? count($rows) : 0;
+        $next = (string) ($data['next_cursor'] ?? '');
+        $more = ($data['has_more'] ?? false) === true && $next !== '';
+    }
+    $missed = !is_array($rows);
+    if ($missed && ($before['perps_since'] === 0 || $now - $before['perps_since'] < LAP_PATIENCE)) {
+        return ['perps_since' => $before['perps_since'] ?: $now] + $before;
+    }
+    $state['perps_since'] = 0;
+    $full = $more && $state['perps_at'] >= LAP_PERPS;
+    $state['perps_missed'] = $state['perps_missed'] || $missed;
+    $state['perps_read'] = $state['perps_read'] && !$missed && !$full;
+    if ($more && !$missed && !$full) {
+        return ['perps_next' => $next] + $state;
+    }
+    return ['perps_app' => $state['perps_app'] + 1, 'perps_at' => 0, 'perps_next' => '', 'stage' => $state['perps_app'] === 2 ? 'prices' : 'perps'] + $state;
 }
 
 /** Real prices between two moments as [0 to 1, price], or null when there are too few to draw. */
@@ -119,7 +213,7 @@ function lap_line(string $mint, int $from, int $to, callable $http): ?array
     return array_map(fn($k) => [round(($k - $first) / $width, 4), $points[$k]], $kept);
 }
 
-/** The sale that made the most, the one that lost the most, and the one sold too early. */
+/** The sales that made and lost the most, the next two of each from other coins, and the one sold too early. */
 function lap_sales(array $trades, array $then, callable $prices, callable $http, int $now): array
 {
     $sales = [];
@@ -127,8 +221,8 @@ function lap_sales(array $trades, array $then, callable $prices, callable $http,
     $known = array_filter($sales, fn($s) => $s['known'] > 0.99 && $s['cost'] >= 1);
     $gain = fn($s) => $s['got'] - $s['cost'];
     usort($known, fn($a, $b) => $gain($b) <=> $gain($a));
-    $flip = function (?array $s, int $way) use ($gain, $http): ?array {
-        if ($s === null || $gain($s) * $way <= 0) {
+    $flip = function (array $s, int $way) use ($gain, $http): ?array {
+        if ($gain($s) * $way <= 0) {
             return null;
         }
         $line = lap_line($s['mint'], $s['from'], $s['t'], $http);
@@ -136,6 +230,14 @@ function lap_sales(array $trades, array $then, callable $prices, callable $http,
         $line = $line !== null && (end($line)[1] - $line[0][1]) * $way > 0 ? $line : null;
         return ['cost' => round($s['cost'], 2), 'got' => round($s['got'], 2), 'from' => $s['from'], 't' => $s['t'], 'line' => $line];
     };
+    $three = function (array $list, int $way) use ($flip): array {
+        $first = [];
+        foreach ($list as $s) {
+            $first[$s['mint']] ??= $s;
+        }
+        return array_values(array_filter(array_map(fn($s) => $flip($s, $way), array_slice($first, 0, 3))));
+    };
+    [$best, $worst] = [$three($known, 1), $three(array_reverse($known), -1)];
     $sold = array_filter($sales, fn($s) => $s['known'] > 0.99 && token_meta($s['mint']) !== null);
     $price = $prices(array_values(array_unique(array_column($sold, 'mint'))));
     $early = null;
@@ -149,7 +251,7 @@ function lap_sales(array $trades, array $then, callable $prices, callable $http,
     if ($early !== null) {
         $early['line'] = lap_line($early['mint'], $early['t'], $now, $http);
     }
-    return ['best' => $flip($known[0] ?? null, 1), 'worst' => $flip($known === [] ? null : end($known), -1), 'early' => $early];
+    return ['best' => $best[0] ?? null, 'worst' => $worst[0] ?? null, 'more_best' => array_slice($best, 1), 'more_worst' => array_slice($worst, 1), 'early' => $early];
 }
 
 /** Everything the two films can choose from. */
@@ -199,9 +301,10 @@ function api_lap(string $id, string $ip, ?callable $rpc = null, ?callable $http 
         if (!limits_take('lap-all', 'everyone')['allowed']) {
             return api_error(429, 'lap-busy');
         }
-        $state = ['stage' => 'history', 'next' => '', 'count' => 0, 'failed' => 0, 'fees' => 0, 'days' => [], 'trades' => [], 'perps' => [], 'perps_at' => 0, 'perps_read' => true];
+        $state = LAP_START;
     }
-    $http ??= fn(string $url) => api_jup_get($url, 600);
+    // Phoenix answers 404 for a wallet that never used it, which is an answer and not a failure
+    $http ??= fn(string $url) => api_jup_get($url, 600, [200, 404]);
     $rpc = api_rpc($rpc);
     $deadline = microtime(true) + $step;
     do {
@@ -218,26 +321,20 @@ function api_lap(string $id, string $ip, ?callable $rpc = null, ?callable $http 
                 $state['stage'] = 'perps';
             }
         } elseif ($state['stage'] === 'perps') {
-            $data = $http(LAP_PERPS_API . rawurlencode($id) . '&start=' . $state['perps_at'] . '&end=' . ($state['perps_at'] + 100));
-            $rows = is_array($data['dataList'] ?? null) ? $data['dataList'] : null;
-            $state['perps_read'] = $state['perps_read'] && $rows !== null;
-            foreach ($rows ?? [] as $row) {
-                // pages shift when a trade lands while we read, so the same one can show up twice
-                $state['perps'][sha1(json_encode([$row['txHash'] ?? '', $row['action'] ?? '', $row['positionPubkey'] ?? '', $row['size'] ?? '', $row['pnl'] ?? '']))] = lap_perps_row($row);
-            }
-            $state['perps_at'] += 100;
-            if ($rows === null || $rows === [] || $state['perps_at'] >= min(LAP_PERPS, (int) ($data['count'] ?? 0))) {
-                $state['stage'] = 'prices';
-            }
+            $state = lap_perps_read($state, $id, $http, $now ?? time());
         } else {
             $then = prices_at_times(pnl_needs(array_reverse($state['trades'])), $past);
             $name = ($names ?? fn() => (string) (api_wallet_name($id, $ip)['body']['name'] ?? ''))();
             $body = lap_facts($state, $then, fn(array $mints) => api_prices($mints, $prices), $http, $name, $now ?? time());
             file_put_contents($file, json_encode($body));
+            if ($state['perps_missed']) {
+                touch($file, time() - LAP_TTL + LAP_RETRY);
+            }
             @unlink($place);
             return api_ok_body($body);
         }
-    } while (microtime(true) < $deadline);
+        // a busy perps app needs a moment, and the page will be back in one
+    } while (microtime(true) < $deadline && $state['perps_since'] === 0);
     file_put_contents($place, json_encode($state));
     return $progress($state);
 }

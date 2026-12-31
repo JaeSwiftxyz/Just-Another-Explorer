@@ -709,6 +709,9 @@ export interface LapFacts {
   perps_read: boolean;
   best: LapFlip | null;
   worst: LapFlip | null;
+  /** Up to two more of each, from other coins. */
+  more_best: LapFlip[];
+  more_worst: LapFlip[];
   early: { mint: string; symbol: string; sold: number; now: number; missed: number; t: number; line: [number, number][] | null } | null;
   made: number;
 }

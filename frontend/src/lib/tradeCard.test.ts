@@ -4,7 +4,7 @@ import { makeCard, playRounds, verdict } from './tradeCard';
 
 const quiet: LapFacts = {
   ok: true, done: true, name: '', tx_count: 40, complete: true, failed: 4, fees_sol: '0.0002', first_day: 20000, last_day: 20009, active: 4, streak: 2, gap: 2, busiest: { day: 20003, count: 12 },
-  days_from: 20000, days: [], swaps: 0, coins: 0, perps: null, perps_read: true, best: null, worst: null, early: null, made: 20010 * 86400,
+  days_from: 20000, days: [], swaps: 0, coins: 0, perps: null, perps_read: true, best: null, worst: null, more_best: [], more_worst: [], early: null, made: 20010 * 86400,
 };
 const card = (more: Partial<LapFacts> = {}, held: number | null = 5) => makeCard({ ...quiet, ...more }, held, 'abc', 'me')!;
 

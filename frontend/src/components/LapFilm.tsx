@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { filmSlug } from '../lib/films';
 import { shortId } from '../lib/format';
-import { createFilm, LAP_SECONDS } from '../lib/lapFilm';
+import { createFilm } from '../lib/lapFilm';
 import { lapScript, POSTER, type LapLook, type LapMode, type LapScript } from '../lib/lapScript';
 import { canMakeVideo, lapFonts, lapSound, lapVideo } from '../lib/lapVideo';
 import { shareUrl } from '../lib/share';
@@ -60,7 +60,7 @@ function Player({ id, script, onRestyle, children }: { id: string; script: LapSc
     let clock = () => performance.now() / 1000 - from;
     try {
       void audio.resume();
-      const [bytes] = await Promise.all([lapSound(script.look), lapFonts()]);
+      const [bytes] = await Promise.all([lapSound(script), lapFonts()]);
       const source = audio.createBufferSource();
       source.buffer = await audio.decodeAudioData(bytes.buffer as ArrayBuffer);
       if (!on) return;
@@ -76,7 +76,7 @@ function Player({ id, script, onRestyle, children }: { id: string; script: LapSc
     const frame = () => {
       if (!on) return;
       const t = clock();
-      if (t >= LAP_SECONDS) return end();
+      if (t >= script.seconds) return end();
       const before = performance.now();
       draw(Math.max(0, t), blur);
       // slower machines get less motion blur rather than dropped frames
@@ -194,8 +194,8 @@ export default function LapFilm({ id, mode, look, lap: { facts, progress }, onRe
       )}
       {facts && script && (
         <p className="muted small lap-notes">
-          Every number comes from public blockchain records: {facts.complete ? 'all' : 'the newest'} {facts.tx_count.toLocaleString('en-US')} transactions of this wallet{facts.perps && ', plus its Jupiter Perps trades'}.
-          {!facts.perps_read && ' Its perps trades could not all be read just now, so some may be missing.'} A profit or loss is what one sale brought in against what those coins cost on average, in dollars on the day. Perps trades on other apps are not counted.
+          Every number comes from public records: {facts.complete ? 'all' : 'the newest'} {facts.tx_count.toLocaleString('en-US')} transactions of this wallet{facts.perps && ', plus its perps trades on Jupiter, Phoenix and Pacifica'}.
+          {!facts.perps_read && ' Not all of its perps trades could be read, so some are missing.'} A profit or loss is what one sale brought in against what those coins cost on average, in dollars on the day. Perps profits and losses are the ones each app reports. Other perps apps, and Pacifica accounts set to private, are not counted.
           {mode === 'hype' && ' This film only picks good moments, so it does not say whether the wallet is up overall.'}
           {look === 'phone' && ' The messages from people are jokes. Only the ones from the wallet are real.'}
         {look !== 'phone' && look !== 'days' && ' Anything people say in it is a joke.'}
